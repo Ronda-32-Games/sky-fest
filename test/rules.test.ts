@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  chainOver, makeRules, makeSky, newGame, newSkyRun, replay, resultOf, RULES, shellPos, skyStep, skyTap, solveSky,
+  chainOver, makeRules, onField, makeSky, newGame, newSkyRun, replay, resultOf, RULES, shellPos, skyStep, skyTap, solveSky,
   step, tap, validate, getPar, type GameState, type Kind, type ShellDef, type SkyDef, type Tap,
 } from '../src/rules/index.ts';
 
@@ -112,13 +112,13 @@ test('introduction: sky 1 normals only, peony from 3, crossette from 5, dud from
   assert.deepEqual(firstAt, { normal: 1, peony: 3, crossette: 5, dud: 7 });
 });
 
-test('skies: shell count grows from ~10 to ~22 and shells stay inside the field and apart', () => {
+test('skies: shell count grows from ~10 to ~22 and shells start inside the field and apart', () => {
   assert.equal(makeSky(3, 0, RULES).shells.length, 10);
   assert.equal(makeSky(3, 9, RULES).shells.length, 22);
   assert.equal(makeSky(3, 40, RULES).shells.length, 22);
   for (let k = 0; k < 10; k++) {
     const d = makeSky(11 + k, k, RULES);
-    for (const t of [0, 1234, 59999]) {
+    for (const t of [0]) { // no bounce any more: later they may drift out and be lost
       const pts = d.shells.map(s => shellPos(s, t, RULES));
       for (const p of pts) {
         assert.ok(p.x >= RULES.margin - 1e-9 && p.x <= RULES.fieldW - RULES.margin + 1e-9, `x ${p.x}`);
@@ -272,7 +272,11 @@ test('clock: a chain started before 60 s finishes and counts', () => {
   const s = newGame(32, RULES, true);
   const at = RULES.roundMs - RULES.tickMs;
   while (s.ms < at) step(s);
-  const p = shellPos(s.sky.def.shells[0]!, s.sky.ms, RULES);
+  const i = s.sky.def.shells.findIndex(d => {
+    const q = shellPos(d, s.sky.ms, RULES);
+    return d.kind !== 'dud' && onField(q.x, q.y, RULES);
+  });
+  const p = shellPos(s.sky.def.shells[i]!, s.sky.ms, RULES);
   assert.ok(tap(s, Math.round(p.x), Math.round(p.y)));
   while (!s.ended) step(s);
   assert.ok(s.ms > RULES.roundMs, 'the clock ran past 60 s to finish the chain');
@@ -342,4 +346,33 @@ test('golden runs: the reference replays still give their recorded score and che
     assert.ok(r.ok, `seed ${g.seed}`);
     if (r.ok) assert.deepEqual({ score: r.result.score, perfects: r.result.perfects, checksum: r.result.checksum, ms: r.result.ms }, g.expect, `seed ${g.seed}: run npm run golden only if the rules changed on purpose`);
   }
+});
+
+test('motion: a shell keeps moving the way it points, with no wall bounce', () => {
+  const S = shell('normal', RULES.fieldW - 40, 300, 20, 0);
+  const p = shellPos(S, 10_000, RULES); // 200 units to the right of its start: past the edge
+  assert.equal(p.x, RULES.fieldW - 40 + 200);
+  assert.equal(p.y, 300);
+});
+
+test('motion: a shell that left the field is lost: it cannot be tapped or lit', () => {
+  const gone = shell('normal', RULES.fieldW - 10, 400, 24, 0); // off the right edge after ~0.4 s
+  const near = shell('normal', RULES.fieldW - 60, 400);
+  const run = newSkyRun(sky([gone, near]), RULES, 2000, []);
+  assert.equal(skyTap(run, RULES.fieldW + 38, 400), false, 'tap on the lost shell does nothing');
+  assert.ok(skyTap(run, RULES.fieldW - 60, 400));
+  let guard = 0;
+  while (!chainOver(run) && guard++ < 1000) skyStep(run);
+  assert.equal(run.lit, 1, 'the ring does not reach a lost shell');
+  assert.equal(run.sh[0]!.state, 0);
+});
+
+test('motion: when every shell that can burn has left the field, the next sky comes (0 points)', () => {
+  const fast = makeRules({ speedMin: 300, speedMax: 300 });
+  const s = newGame(5, fast, true);
+  while (s.skyNo === 0 && s.ms < fast.roundMs) step(s);
+  assert.equal(s.skyNo, 1, 'a new sky started before the 60 s');
+  assert.ok(s.ms < 10_000);
+  assert.equal(s.score, 0);
+  assert.equal(s.skies, 0, 'a lost sky is not a played sky');
 });

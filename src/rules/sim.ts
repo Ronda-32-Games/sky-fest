@@ -4,7 +4,7 @@
  *
  * Rules:
  * - A round is 60 s of back-to-back skies. Each sky is a field of shells drifting slowly
- *   (linear motion with wall bounce). ONE tap per sky: it bursts the nearest shell within
+ *   (straight lines the way they point; a shell that leaves the field is lost). ONE tap per sky: it bursts the nearest shell within
  *   touchR; a tap on empty sky does nothing (not even recorded).
  * - A burst grows a ring to its radius over burstMs; every shell the ring reaches bursts
  *   too (chain). Shell types: normal; peony (ring 1.6x); crossette (a + of 4 short arms
@@ -118,20 +118,21 @@ export function makeSky(seed: number, index: number, r: Rules): SkyDef {
   return { index, seed: sd, shells };
 }
 
-/** One axis of a shell at sky time t (ms): linear motion bouncing between lo and hi. Integer milli-units inside. */
-function axis(p0: number, v: number, t: number, lo: number, hi: number): number {
-  const len = (hi - lo) * 1000, period = 2 * len;
-  let u = ((p0 - lo) * 1000 + v * t) % period;
-  if (u < 0) u += period;
-  if (u > len) u = period - u;
-  return lo + u / 1000;
+/** One axis of a shell at sky time t (ms): straight line the way it points, no bounce. Integer milli-units inside. */
+function axis(p0: number, v: number, t: number): number {
+  return (p0 * 1000 + v * t) / 1000;
+}
+
+/** A shell whose centre left the field is lost: it can no longer be tapped or lit. */
+export function onField(x: number, y: number, r: Rules): boolean {
+  return x >= 0 && x <= r.fieldW && y >= 0 && y <= r.fieldH;
 }
 
 /** Position of a shell at `skyMs` since the sky started (while it has not burst). */
 export function shellPos(sh: ShellDef, skyMs: number, r: Rules): { x: number; y: number } {
   return {
-    x: axis(sh.x0, sh.vx, skyMs, r.margin, r.fieldW - r.margin),
-    y: axis(sh.y0, sh.vy, skyMs, r.margin, r.fieldH - r.margin),
+    x: axis(sh.x0, sh.vx, skyMs),
+    y: axis(sh.y0, sh.vy, skyMs),
   };
 }
 
@@ -186,6 +187,7 @@ export function skyTap(run: SkyRun, x: number, y: number): boolean {
   for (let i = 0; i < run.sh.length; i++) {
     if (run.sh[i]!.state !== 0) continue;
     const p = shellPos(run.def.shells[i]!, run.ms, r);
+    if (!onField(p.x, p.y, r)) continue;
     const dx = p.x - x, dy = p.y - y, d = dx * dx + dy * dy;
     if (d <= bestD && (best < 0 || d < bestD)) { best = i; bestD = d; }
   }
@@ -194,6 +196,17 @@ export function skyTap(run: SkyRun, x: number, y: number): boolean {
   const p = shellPos(run.def.shells[best]!, run.ms, r);
   if (run.events) run.events.push({ type: 'tap', shell: best, x: p.x, y: p.y });
   burstShell(run, best, p.x, p.y);
+  return true;
+}
+
+/** True when every live shell that can burn has left the field: the sky can give nothing more. */
+export function skyLost(run: SkyRun): boolean {
+  const shells = run.def.shells;
+  for (let i = 0; i < shells.length; i++) {
+    if (run.sh[i]!.state !== 0 || shells[i]!.kind === 'dud') continue;
+    const p = shellPos(shells[i]!, run.ms, run.rules);
+    if (onField(p.x, p.y, run.rules)) return false;
+  }
   return true;
 }
 
@@ -212,8 +225,8 @@ export function skyStep(run: SkyRun): void {
   for (let i = 0; i < n; i++) {
     if (run.sh[i]!.state !== 0) continue;
     const d = shells[i]!;
-    run.px[i] = axis(d.x0, d.vx, run.ms, r.margin, r.fieldW - r.margin);
-    run.py[i] = axis(d.y0, d.vy, run.ms, r.margin, r.fieldH - r.margin);
+    run.px[i] = axis(d.x0, d.vx, run.ms);
+    run.py[i] = axis(d.y0, d.vy, run.ms);
   }
   const count = bs.length;
   for (let b = 0; b < count; b++) {
@@ -221,7 +234,7 @@ export function skyStep(run: SkyRun): void {
     const reach = (B.reach * (run.ms - B.t0)) / r.burstMs;
     const rr = reach * reach, half = r.crossetteHalf;
     for (let i = 0; i < n; i++) {
-      if (run.sh[i]!.state !== 0) continue;
+      if (run.sh[i]!.state !== 0 || !onField(run.px[i]!, run.py[i]!, r)) continue;
       const dx = run.px[i]! - B.cx, dy = run.py[i]! - B.cy;
       let hit: boolean;
       if (B.kind === 'crossette') {
@@ -383,6 +396,7 @@ export function step(s: GameState): void {
   s.ms += r.tickMs;
   skyStep(s.sky);
   if (s.phase === 'chain' && chainOver(s.sky)) endSky(s);
+  else if (s.phase === 'aim' && skyLost(s.sky)) { s.phase = 'gap'; s.gapLeft = r.gapMs; } // nothing left to tap: 0 points
   else if (s.phase === 'gap') {
     s.gapLeft -= r.tickMs;
     if (s.gapLeft <= 0 && s.ms < r.roundMs) { s.skyNo++; startSky(s); }

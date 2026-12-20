@@ -12,7 +12,7 @@ import { LAG } from './cues.ts';
 
 export const LOOK = {
   bg: '#1A0F2E', panel: '#2A1B47', ink: '#FFF4E0', gold: '#FFB627', pink: '#FF4D8D',
-  skyline: '#0F0820', smoke: '#8A7AA6',
+  skyline: '#0F0820', smoke: '#8A7AA6', spent: '#8A8496',
 };
 const TITLE = '"Bungee", "Arial Black", system-ui, sans-serif';
 /** screen pixels kept free above (HUD) and below (skyline) the field */
@@ -246,7 +246,8 @@ export class Renderer {
       const a = 1 - l.t / FADE_S;
       c.globalAlpha = a * a * 0.8;
       if (l.kind === 'dud') continue;
-      this.drawShell(c, l.kind, l.vx, l.vy, l.x, l.y + l.t * l.t * 260, l.r * (0.6 + 0.4 * a), l.i);
+      // spent: grey, nose down, falling straight along the line it points (off screen is fine)
+      this.drawShell(c, l.kind, 0, 1, l.x, l.y + l.t * 120 + l.t * l.t * 260, l.r * (0.6 + 0.4 * a), l.i, true);
     }
     c.globalAlpha = 1;
     for (let i = 0; i < defs.length; i++) {
@@ -381,10 +382,10 @@ export class Renderer {
   }
 
   /** Glowing dot with a tail pointing against its drift. */
-  private drawShell(c: CanvasRenderingContext2D, kind: Kind, vx: number, vy: number, x: number, y: number, r: number, i: number) {
+  private drawShell(c: CanvasRenderingContext2D, kind: Kind, vx: number, vy: number, x: number, y: number, r: number, i: number, spent = false) {
     const sp = Math.sqrt(vx * vx + vy * vy) || 1, dx = -vx / sp, dy = -vy / sp;
-    const col = kind === 'peony' ? LOOK.pink : LOOK.gold;
-    const rgb = kind === 'peony' ? '255,77,141' : '255,182,39';
+    const col = spent ? LOOK.spent : kind === 'peony' ? LOOK.pink : LOOK.gold;
+    const rgb = spent ? '138,132,150' : kind === 'peony' ? '255,77,141' : '255,182,39';
     for (let j = 5; j >= 1; j--) {
       c.globalAlpha = 0.16 * (6 - j) / 5;
       c.fillStyle = col;
@@ -396,8 +397,8 @@ export class Renderer {
     c.globalAlpha = 1; c.fillStyle = g;
     c.beginPath(); c.arc(x, y, r * 2.8 * pulse, 0, 6.2832); c.fill();
     c.fillStyle = col; c.beginPath(); c.arc(x, y, r * 0.8, 0, 6.2832); c.fill();
-    c.fillStyle = LOOK.ink; c.beginPath(); c.arc(x, y, r * 0.42, 0, 6.2832); c.fill();
-    if (kind === 'crossette') { // a tiny + marks it
+    c.fillStyle = spent ? LOOK.spent : LOOK.ink; c.beginPath(); c.arc(x, y, r * 0.42, 0, 6.2832); c.fill();
+    if (kind === 'crossette' && !spent) { // a tiny + marks it
       c.strokeStyle = LOOK.ink; c.lineWidth = Math.max(1.5, r * 0.16);
       c.beginPath(); c.moveTo(x - r * 1.5, y); c.lineTo(x + r * 1.5, y); c.moveTo(x, y - r * 1.5); c.lineTo(x, y + r * 1.5); c.stroke();
     }
