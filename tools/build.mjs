@@ -2,7 +2,7 @@
 //   node tools/build.mjs            → dist/ para GitHub Pages
 //   node tools/build.mjs --serve    → local server en http://localhost:8038
 //   node tools/build.mjs --worker   → dist-worker/worker.js
-// API_URL=https://chain-pop-api.<cuenta>.workers.dev node tools/build.mjs  → con Daily
+// API_URL=https://sky-fest-api.<cuenta>.workers.dev node tools/build.mjs  → con Daily
 import * as esbuild from 'esbuild';
 import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 

@@ -19,6 +19,6 @@ export function runSelftest(): { pass: boolean; text: string } {
     lines.push(`${ok ? 'OK  ' : 'FAIL'} seed ${g.seed}: ${got}${ok ? '' : ` (expected score ${g.expect.score} ${g.expect.perfects}p ${g.expect.checksum.toString(16)})`}`);
   }
   const ms = performance.now() - t0;
-  const head = `Chain Pop selftest ${pass ? 'PASS' : 'FAIL'} · ${RULES_VERSION} · ${golden.length} runs in ${ms.toFixed(0)} ms`;
+  const head = `Sky Fest selftest ${pass ? 'PASS' : 'FAIL'} · ${RULES_VERSION} · ${golden.length} runs in ${ms.toFixed(0)} ms`;
   return { pass, text: [head, ...lines, '', navigator.userAgent].join('\n') };
 }

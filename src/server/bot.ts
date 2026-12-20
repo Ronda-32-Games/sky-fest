@@ -9,8 +9,8 @@ import type { D1 } from './d1.ts';
 import { CIRCLE_SQL } from './boards.ts';
 import { dailyNumber } from '../rules/daily.ts';
 
-/** short name del Mini App en BotFather: `chainpop` (ver README) */
-export const GAME_LINK = 'https://t.me/ronda32games_bot/chainpop';
+/** short name del Mini App en BotFather: `skyfest` (ver README) */
+export const GAME_LINK = 'https://t.me/ronda32games_bot/skyfest';
 export const MAX_ALERTS_PER_FINISH = 40;
 const PLAY_BUTTON = (url: string) => ({ inline_keyboard: [[{ text: '▶ Play', url }]] });
 
@@ -58,7 +58,7 @@ export function safeName(name: string): string {
 }
 
 export function alertText(name: string, theirScore: number, yourScore: number): string {
-  return `${name} just beat you in today's Chain Pop: ${theirScore} vs your ${yourScore} points. Take it back!`;
+  return `${name} just beat you in today's Sky Fest: ${theirScore} vs your ${yourScore} points. Take it back!`;
 }
 
 /** Manda los avisos de a uno. 403 = el jugador bloqueó al bot: se apaga su permiso. 429 = se corta, sin reintentar. */
@@ -73,12 +73,12 @@ export async function sendAlerts(db: D1, bot: BotCall, name: string, score: numb
   return sent;
 }
 
-export const PAGES = 'https://ronda-32-games.github.io/chain-pop/';
+export const PAGES = 'https://ronda-32-games.github.io/sky-fest/';
 export const CARD_IMAGE = `${PAGES}share-card.jpg`;
 
-/** "🎆 Chain Pop #N · 84 pts · 3 perfect" plus the challenge line. */
+/** "🎆 Sky Fest #N · 84 pts · 3 perfect" plus the challenge line. */
 export function cardCaption(name: string, score: number, perfects: number, day: string): string {
-  return `🎆 Chain Pop #${dailyNumber(day)} · ${score} pts · ${perfects} perfect\n${name} challenges you. Can you beat it?`;
+  return `🎆 Sky Fest #${dailyNumber(day)} · ${score} pts · ${perfects} perfect\n${name} challenges you. Can you beat it?`;
 }
 
 /** Mensaje de la tarjeta para savePreparedInlineMessage: foto, texto y ▶ Play con c_<código>. */

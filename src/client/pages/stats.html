@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Chain Pop · Números</title>
+<title>Sky Fest · Números</title>
 <style>
 :root { --bg:#151A2D; --card:#1D2440; --line:#2C355A; --ink:#F2EDE3; --ink2:#F2EDE3B3; --ink3:#F2EDE380; --mark:#C5F04A; }
 * { box-sizing: border-box; }
@@ -36,7 +36,7 @@ th:first-child, td:first-child { text-align:left; } th { color:var(--ink2); font
 <body>
 <main>
 <div class="top">
-  <h1>Chain Pop · Números</h1>
+  <h1>Sky Fest · Números</h1>
   <div class="ctl" id="ranges">
     <button data-d="7">7 días</button><button data-d="30" class="on">30 días</button><button data-d="90">90 días</button>
   </div>
@@ -64,7 +64,7 @@ th:first-child, td:first-child { text-align:left; } th { color:var(--ink2); font
 </div>
 </main>
 <script>
-// Tablero de Chain Pop. Lee /api/stats del servidor con el STATS_TOKEN, que queda guardado solo
+// Tablero de Sky Fest. Lee /api/stats del servidor con el STATS_TOKEN, que queda guardado solo
 // en este navegador. La página no lleva ningún secreto.
 const API = '__API_URL__';
 const $ = (id) => document.getElementById(id);
@@ -86,7 +86,7 @@ async function download(name, from, to) {
   if (!r.ok) { alert('No se pudo bajar: ' + r.status); return; }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(await r.blob());
-  a.download = `chain-pop-${name}-${to}.csv`;
+  a.download = `sky-fest-${name}-${to}.csv`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }

@@ -1,9 +1,9 @@
-# Chain Pop
+# Sky Fest
 
 Juego de Ronda 32: una reacción en cadena con fuegos artificiales, para una mano. TypeScript web, canvas, sin motor (DEC-059), armado sobre la plantilla anterior del estudio (Daily, rankings, tarjeta de desafío, demo fantasma, ZzFX). Mini App de Telegram que sale de @ronda32games_bot.
 
-- Juego: `https://ronda-32-games.github.io/chain-pop/` (cuando se publique)
-- Brief aprobado: `docs/briefs/2026-12-20-chain-pop-new-game.md`. Mecánica genérica de reacción en cadena; nombre, arte y reglas propios.
+- Juego: `https://ronda-32-games.github.io/sky-fest/` (cuando se publique)
+- Brief aprobado: `docs/briefs/2026-12-20-sky-fest-new-game.md`. Mecánica genérica de reacción en cadena; nombre, arte y reglas propios.
 - Parámetros en `src/rules/config.json`. Look e identidad en `docs/art-board.md`.
 
 ## Cómo se juega
@@ -56,7 +56,7 @@ npm run golden      # regenerar partidas de referencia (solo si cambian las regl
 
 ## Servidor (Daily y tracking)
 
-Cloudflare Worker `chain-pop-api` + D1 `chain-pop` (`src/server`, `migrations/`). Mismas rutas que Orbit Hop:
+Cloudflare Worker `sky-fest-api` + D1 `sky-fest` (`src/server`, `migrations/`). Mismas rutas que Orbit Hop:
 
 | Ruta | Qué hace |
 | --- | --- |
@@ -80,9 +80,9 @@ Igual que Orbit Hop: **Challenge friends** manda una tarjeta con foto y ▶ Play
 
 ## Para publicarlo (falta, nada de esto está hecho)
 
-1. Crear el repo `Ronda-32-Games/chain-pop` en GitHub y subir esta rama; activar Pages con GitHub Actions.
-2. En BotFather, crear el Mini App de @ronda32games_bot con short name **`chainpop`** y la dirección de Pages. Si se elige otro nombre, cambiar `GAME_LINK` en `src/client/challenge.ts` y `src/server/bot.ts`.
-3. Crear la base D1 `chain-pop`, aplicar `migrations/`, publicar el Worker y cargar los secretos `BOT_TOKEN`, `TOKEN_SECRET`, `DAILY_SECRET` y `STATS_TOKEN` (como se hizo con Orbit Hop desde la PC, o con el secreto `CLOUDFLARE_API_TOKEN` en el repo para que lo haga el workflow).
+1. Crear el repo `Ronda-32-Games/sky-fest` en GitHub y subir esta rama; activar Pages con GitHub Actions.
+2. En BotFather, crear el Mini App de @ronda32games_bot con short name **`skyfest`** y la dirección de Pages. Si se elige otro nombre, cambiar `GAME_LINK` en `src/client/challenge.ts` y `src/server/bot.ts`.
+3. Crear la base D1 `sky-fest`, aplicar `migrations/`, publicar el Worker y cargar los secretos `BOT_TOKEN`, `TOKEN_SECRET`, `DAILY_SECRET` y `STATS_TOKEN` (como se hizo con Orbit Hop desde la PC, o con el secreto `CLOUDFLARE_API_TOKEN` en el repo para que lo haga el workflow).
 
 ## Sonido
 

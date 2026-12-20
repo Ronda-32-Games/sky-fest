@@ -2,9 +2,9 @@
  * Desafío del Daily, parte pura (sin DOM ni Telegram): textos, links y filas de la tabla.
  * Los textos son los del diseño (docs/superpowers/specs/2026-12-17-daily-challenge-design.md).
  */
-/** short name del Mini App en BotFather: crearlo como `chainpop` (ver README) */
-export const GAME_LINK = 'https://t.me/ronda32games_bot/chainpop';
-export const PAGES = 'https://ronda-32-games.github.io/chain-pop/';
+/** short name del Mini App en BotFather: crearlo como `skyfest` (ver README) */
+export const GAME_LINK = 'https://t.me/ronda32games_bot/skyfest';
+export const PAGES = 'https://ronda-32-games.github.io/sky-fest/';
 export const STORY_IMAGE = `${PAGES}share-story.jpg`;
 
 import { dailyNumber } from '../rules/daily.ts';
@@ -22,9 +22,9 @@ export function gameLink(code?: string): string {
   return code ? `${GAME_LINK}?startapp=c_${code}` : GAME_LINK;
 }
 
-/** "🎆 Chain Pop #N · 84 pts · 3 perfect", the line every share starts with. */
+/** "🎆 Sky Fest #N · 84 pts · 3 perfect", the line every share starts with. */
 export function resultLine(score: number, perfects: number, day: string): string {
-  return `🎆 Chain Pop #${dailyNumber(day)} · ${score} pts · ${perfects} perfect`;
+  return `🎆 Sky Fest #${dailyNumber(day)} · ${score} pts · ${perfects} perfect`;
 }
 
 export function cardText(name: string, score: number, perfects: number, day: string): string {

@@ -78,7 +78,7 @@ function begin(seed: number) {
 
 async function beginDaily() {
   if (!dailyAvailable(mode)) {
-    $('m-note').textContent = mode.noRecord ? 'No Daily in test runs (seed).' : 'Open Chain Pop from Telegram to play the Daily.';
+    $('m-note').textContent = mode.noRecord ? 'No Daily in test runs (seed).' : 'Open Sky Fest from Telegram to play the Daily.';
     return;
   }
   if (maybeTutorial(() => { void beginDaily(); })) return;
@@ -115,7 +115,7 @@ let tut: TutorialRun | null = null;
 let afterTut: (() => void) | null = null;
 let plan: TutorialPlan | null | undefined;
 /** shown before the first game unless the phone or the server already saw it */
-let tutorialSeen = mode.tutorial ? false : !!store.get<boolean>('cp.tutorial');
+let tutorialSeen = mode.tutorial ? false : !!store.get<boolean>('sf.tutorial');
 if (!mode.tutorial && track.on) void track.tutorialDone().then(d => { if (d) tutorialSeen = true; });
 let forceTut = mode.tutorial;
 
@@ -146,7 +146,7 @@ function endTutorial(skipped: boolean) {
   $('hud').hidden = false;
   if (!tutorialSeen) {
     tutorialSeen = true;
-    store.set('cp.tutorial', true);
+    store.set('sf.tutorial', true);
     track.tutorial(skipped ? 'tutorial_skip' : 'tutorial_done');
   }
   const next = afterTut;
@@ -240,9 +240,9 @@ async function finish() {
 }
 
 function savePracticeBest(r: Result) {
-  const best = store.get<{ score: number; perfects: number }>('cp.best');
+  const best = store.get<{ score: number; perfects: number }>('sf.best');
   const better = !best || compareResults(r, best) < 0;
-  if (better) store.set('cp.best', { score: r.score, perfects: r.perfects });
+  if (better) store.set('sf.best', { score: r.score, perfects: r.perfects });
   const b = better ? r : best!;
   $('r-best').textContent = better && best ? 'New best!' : `Best: ${b.score} pts`;
 }

@@ -1,4 +1,4 @@
-/** Daily number shown in the share text ("Chain Pop #N"): days since the first Daily, 1-based. */
+/** Daily number shown in the share text ("Sky Fest #N"): days since the first Daily, 1-based. */
 export const FIRST_DAILY = '2026-12-21';
 
 export function dailyNumber(day: string): number {

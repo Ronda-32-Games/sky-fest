@@ -11,22 +11,22 @@ test('parseChallenge reconoce solo c_<10 caracteres>', () => {
 });
 
 test('link del juego con y sin código', () => {
-  assert.equal(gameLink(), 'https://t.me/ronda32games_bot/chainpop');
-  assert.equal(gameLink('ab12cd34ef'), 'https://t.me/ronda32games_bot/chainpop?startapp=c_ab12cd34ef');
+  assert.equal(gameLink(), 'https://t.me/ronda32games_bot/skyfest');
+  assert.equal(gameLink('ab12cd34ef'), 'https://t.me/ronda32games_bot/skyfest?startapp=c_ab12cd34ef');
 });
 
 test('textos exactos de la tarjeta, el cartel y la historia', () => {
-  assert.equal(cardText('Nacho R.', 84, 3, '2026-12-21'), '🎆 Chain Pop #1 · 84 pts · 3 perfect\nNacho R. challenges you. Can you beat it?');
-  assert.equal(resultLine(84, 3, '2026-12-23'), '🎆 Chain Pop #3 · 84 pts · 3 perfect');
+  assert.equal(cardText('Nacho R.', 84, 3, '2026-12-21'), '🎆 Sky Fest #1 · 84 pts · 3 perfect\nNacho R. challenges you. Can you beat it?');
+  assert.equal(resultLine(84, 3, '2026-12-23'), '🎆 Sky Fest #3 · 84 pts · 3 perfect');
   assert.equal(bannerText('Nacho R.', 21), 'Nacho R. challenged you: 21 scores');
   assert.equal(bannerText('Nacho R.', null), 'Nacho R. challenged you!');
-  assert.equal(storyText(84, 3, '2026-12-21'), '🎆 Chain Pop #1 · 84 pts · 3 perfect. Can you beat it? t.me/ronda32games_bot/chainpop');
+  assert.equal(storyText(84, 3, '2026-12-21'), '🎆 Sky Fest #1 · 84 pts · 3 perfect. Can you beat it? t.me/ronda32games_bot/skyfest');
 });
 
 test('link de respaldo t.me/share/url codificado', () => {
-  const u = new URL(fallbackShareUrl('https://t.me/ronda32games_bot/chainpop?startapp=c_ab12cd34ef', "Nacho R. stacked 21 scores & more"));
+  const u = new URL(fallbackShareUrl('https://t.me/ronda32games_bot/skyfest?startapp=c_ab12cd34ef', "Nacho R. stacked 21 scores & more"));
   assert.equal(u.origin + u.pathname, 'https://t.me/share/url');
-  assert.equal(u.searchParams.get('url'), 'https://t.me/ronda32games_bot/chainpop?startapp=c_ab12cd34ef');
+  assert.equal(u.searchParams.get('url'), 'https://t.me/ronda32games_bot/skyfest?startapp=c_ab12cd34ef');
   assert.equal(u.searchParams.get('text'), 'Nacho R. stacked 21 scores & more');
 });
 

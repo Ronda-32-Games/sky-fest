@@ -1,5 +1,5 @@
 /**
- * Servidor de Chain Pop (Cloudflare Workers + D1, DEC-052). Mismo molde que Orbit Hop y Sum 32 (TASK-063).
+ * Servidor de Sky Fest (Cloudflare Workers + D1, DEC-052). Mismo molde que Orbit Hop y Sum 32 (TASK-063).
  *
  *   GET  /api/health
  *   POST /api/session   { initData }                      → jugador + estado del Daily; cuenta el día activo
@@ -330,7 +330,7 @@ async function stats(req: Request, env: Env, url: URL, path: string, now: number
   if (given.length !== env.STATS_TOKEN.length || given !== env.STATS_TOKEN) throw new HttpError(401, 'bad_token');
   const rows = await REPORTS[m[1]!]!(env, { from: url.searchParams.get('from'), to: url.searchParams.get('to'), today: utcDay(now) });
   if (m[2] === 'json') return { ok: true, rows };
-  return new Response(toCsv(rows), { status: 200, headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="chain-pop-${m[1]}-${utcDay(now)}.csv"` } });
+  return new Response(toCsv(rows), { status: 200, headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="sky-fest-${m[1]}-${utcDay(now)}.csv"` } });
 }
 
 async function readBody(req: Request): Promise<Record<string, unknown>> {

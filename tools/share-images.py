@@ -1,4 +1,4 @@
-"""Draws the Chain Pop share card (640x360) and story (1080x1920) with Pillow, no assets and no network.
+"""Draws the Sky Fest share card (640x360) and story (1080x1920) with Pillow, no assets and no network.
 Night sky, a chain of bursts (additive glow), city skyline, gold title.
 Run: python tools/share-images.py"""
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
@@ -91,8 +91,8 @@ def scene(w, h, cx, cy, scale):
 im = backdrop(640, 360)
 im = ImageChops.add(im, scene(640, 360, 430, 150, 0.9))
 skyline(im, 368, 90)
-title(im, 'CHAIN', 36, 84, 68)
-title(im, 'POP', 36, 160, 68)
+title(im, 'SKY', 36, 84, 68)
+title(im, 'FEST', 36, 160, 68)
 ImageDraw.Draw(im).text((38, 262), 'One tap. One chain. Reach the par.', font=ImageFont.truetype('C:/Windows/Fonts/arialbd.ttf', 20), fill=INK)
 im.save(ROOT / 'src/client/pages/share-card.jpg', quality=90)
 
@@ -100,7 +100,7 @@ im.save(ROOT / 'src/client/pages/share-card.jpg', quality=90)
 im = backdrop(1080, 1920)
 im = ImageChops.add(im, scene(1080, 1920, 540, 940, 2.1))
 skyline(im, 1930, 360)
-title(im, 'CHAIN POP', 540, 250, 150, 'ma')
+title(im, 'SKY FEST', 540, 250, 150, 'ma')
 ImageDraw.Draw(im).text((540, 430), 'One tap. One chain. Reach the par.', font=ImageFont.truetype('C:/Windows/Fonts/arialbd.ttf', 44), fill=INK, anchor='ma')
 im.save(ROOT / 'src/client/pages/share-story.jpg', quality=90)
 print('ok')

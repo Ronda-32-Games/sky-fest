@@ -251,8 +251,8 @@ test('pasar a un amigo le manda el aviso con el texto exacto', async () => {
   const s = sends(fb.log);
   assert.equal(s.length, 1);
   assert.equal(s[0]!.body.chat_id, 11);
-  assert.equal(s[0]!.body.text, `Nacho R. just beat you in today's Chain Pop: ${e.score} vs your ${e.score - 1} points. Take it back!`);
-  assert.deepEqual(s[0]!.body.reply_markup, { inline_keyboard: [[{ text: '▶ Play', url: 'https://t.me/ronda32games_bot/chainpop' }]] });
+  assert.equal(s[0]!.body.text, `Nacho R. just beat you in today's Sky Fest: ${e.score} vs your ${e.score - 1} points. Take it back!`);
+  assert.deepEqual(s[0]!.body.reply_markup, { inline_keyboard: [[{ text: '▶ Play', url: 'https://t.me/ronda32games_bot/skyfest' }]] });
 });
 
 test('no avisa si el amigo no jugó hoy, lo apagó, no dio permiso o es del ranking mundial', async () => {
@@ -341,10 +341,10 @@ test('arma la tarjeta con foto, texto y botón Play con el código del que desaf
   assert.equal(b.allow_group_chats, true);
   assert.notEqual(b.allow_channel_chats, true, 'en canales cualquiera que toque quedaría amigo de quien la puso');
   assert.equal(b.result.type, 'photo');
-  assert.equal(b.result.photo_url, 'https://ronda-32-games.github.io/chain-pop/share-card.jpg');
-  assert.equal(b.result.thumbnail_url, 'https://ronda-32-games.github.io/chain-pop/share-card.jpg');
-  assert.equal(b.result.caption, `🎆 Chain Pop #${dailyNumber(utcDay(end))} · ${r.result.score} pts · ${r.result.perfects} perfect\nNacho R. challenges you. Can you beat it?`);
-  assert.deepEqual(b.result.reply_markup, { inline_keyboard: [[{ text: '▶ Play', url: `https://t.me/ronda32games_bot/chainpop?startapp=c_${code}` }]] });
+  assert.equal(b.result.photo_url, 'https://ronda-32-games.github.io/sky-fest/share-card.jpg');
+  assert.equal(b.result.thumbnail_url, 'https://ronda-32-games.github.io/sky-fest/share-card.jpg');
+  assert.equal(b.result.caption, `🎆 Sky Fest #${dailyNumber(utcDay(end))} · ${r.result.score} pts · ${r.result.perfects} perfect\nNacho R. challenges you. Can you beat it?`);
+  assert.deepEqual(b.result.reply_markup, { inline_keyboard: [[{ text: '▶ Play', url: `https://t.me/ronda32games_bot/skyfest?startapp=c_${code}` }]] });
   assert.ok(b.result.id.length > 0 && b.result.id.length <= 64);
 });
 

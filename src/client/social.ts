@@ -10,7 +10,7 @@ import { tg } from './env.ts';
 interface Store { get<T>(k: string): T | null; set(k: string, v: unknown): void }
 type Where = 'm' | 'r';
 type Tab = 'group' | 'friends' | 'world';
-const ASKED_WRITE = 'cp.askedWrite';
+const ASKED_WRITE = 'sf.askedWrite';
 /** si el servidor no arma la tarjeta en este tiempo, se usa el link simple */
 const SHARE_TIMEOUT_MS = 3000;
 

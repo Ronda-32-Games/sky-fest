@@ -1,4 +1,4 @@
--- Chain Pop: jugadores, partidas, actividad, eventos, amigos y grupos (mismo molde que Orbit Hop).
+-- Sky Fest: jugadores, partidas, actividad, eventos, amigos y grupos (mismo molde que Orbit Hop).
 -- Plazos (DEC-064): partidas 30 días; el resto 12 meses; todo se borra tras 12 meses sin entrar.
 -- Los borra el cron diario del Worker (purge en src/server/worker.ts).
 

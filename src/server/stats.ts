@@ -31,7 +31,7 @@ const pct = (x: number | null | undefined, n: number | null | undefined) => (x =
 const r1 = (x: unknown) => (x == null ? '' : Math.round(Number(x) * 10) / 10);
 
 export async function pseudonym(secret: string, uid: number): Promise<string> {
-  return toHex(await hmac(secret, `chain-pop:player:${uid}`)).slice(0, 12);
+  return toHex(await hmac(secret, `sky-fest:player:${uid}`)).slice(0, 12);
 }
 
 export function toCsv(rows: Row[]): string {

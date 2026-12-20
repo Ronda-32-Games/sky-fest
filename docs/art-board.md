@@ -1,6 +1,6 @@
-# Chain Pop: art board
+# Sky Fest: art board
 
-Brief: `docs/briefs/2026-12-20-chain-pop-new-game.md`. Everything is drawn on canvas; sound is ZzFX plus Web Audio. No generated assets, no library pack.
+Brief: `docs/briefs/2026-12-20-sky-fest-new-game.md`. Everything is drawn on canvas; sound is ZzFX plus Web Audio. No generated assets, no library pack.
 
 ## Look identity
 - Mood: summer festival night over a city: warm, loud, celebratory.

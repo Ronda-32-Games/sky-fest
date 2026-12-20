@@ -74,7 +74,7 @@ export class Sound {
   private zzCache = new Map<string, AudioBuffer>();
 
   constructor(private store: Store) {
-    this.enabled = store.get<boolean>('cp.sound') ?? true;
+    this.enabled = store.get<boolean>('sf.sound') ?? true;
     // ?sfx=classic or ?sfx=zzfx picks the effects synth for a test run.
     const q = new URLSearchParams(globalThis.location?.search ?? '').get('sfx');
     this.style = q === 'classic' ? 'classic' : 'zzfx';
@@ -124,7 +124,7 @@ export class Sound {
 
   setEnabled(on: boolean) {
     this.enabled = on;
-    this.store.set('cp.sound', on);
+    this.store.set('sf.sound', on);
     if (this.ctx) this.master.gain.setTargetAtTime(on ? 0.8 : 0, this.ctx.currentTime, 0.05);
     if (on) this.unlock();
   }
@@ -176,20 +176,23 @@ export class Sound {
     const action = sec === 'action', groove = sec === 'groove';
 
     // warm pad: always; opens up in action
-    if (s === 0) for (const f of ch) this.pad(f * 2, t, STEP * 16, action ? 1400 : 700);
-    // soft keys arpeggio: 8ths, 16ths in action
-    if (s % 2 === 0 || action) {
-      const n = ARP[(action ? s : s >> 1) % ARP.length]!;
-      const oct = action ? 8 : 4;
-      this.bell(ch[n]! * oct, ts, inGame ? (action ? 0.028 : 0.04) : 0.03, 0.6);
+    if (s === 0) for (const f of ch) this.pad(f * 2, t, STEP * 16, action ? 1100 : 600, 0.028);
+    // quiet harmony under the tune: quarter notes, one octave BELOW the melody so it never masks it
+    if (s % 4 === 0) {
+      const n = ARP[(s >> 2) % ARP.length]!;
+      this.bell(ch[n]! * 2, ts, inGame ? 0.02 : 0.016, 0.5);
     }
-    // the carol melody: soft in the menu and the chill bars, brighter in groove and action
+    // the carol melody leads: a music-box voice, clearly the loudest part, with a quiet octave sparkle
     if (s % 2 === 0) {
       const f = LEAD[bar % LEAD.length]![s >> 1]!;
-      if (f) this.bell(f, ts, !inGame ? 0.035 : action ? 0.07 : groove ? 0.06 : 0.045, 0.9);
+      if (f) {
+        const v = !inGame ? 0.1 : action ? 0.15 : groove ? 0.13 : 0.12;
+        this.musicBox(f, ts, v);
+        this.bell(f * 2, ts, v * 0.25, 0.5);
+      }
     }
-    // sleigh bells: quarters in chill, 8ths in groove, 16ths in action
-    if (inGame && (action || (groove ? s % 2 === 0 : s % 4 === 0))) this.sleigh(ts, s % 4 === 0 ? 0.07 : 0.045);
+    // sleigh bells: quarters in the menu and chill, 8ths in groove, 16ths in action
+    if (action || (groove ? s % 2 === 0 : s % 4 === 0)) this.sleigh(ts, (s % 4 === 0 ? 0.08 : 0.05) * (inGame ? 1 : 0.7));
     if (!inGame) return;
 
     // drums
@@ -237,6 +240,18 @@ export class Sound {
   /** A tiny bright noise tick (the hi-hat of this song, like vinyl dust). */
   private tick(t: number, vol: number) { this.noiseHit(t, 'highpass', 6500, 0.03, vol, this.music); }
 
+  /** Music box: a bright plucked tone (triangle + sine) with a fast attack and a ringing tail. */
+  private musicBox(f: number, t: number, vol: number) {
+    const ctx = this.ctx!;
+    for (const [type, mul, v, len] of [['triangle', 1, 1, 0.7], ['sine', 3, 0.25, 0.25]] as const) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type; o.frequency.value = f * mul;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol * v, t + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.0005, t + len);
+      o.connect(g); g.connect(this.music); o.start(t); o.stop(t + len + 0.05);
+    }
+  }
+
   /** Sleigh bells: a short bright jingle of high noise plus two quiet metallic partials. */
   private sleigh(t: number, vol: number) {
     this.noiseHit(t, 'bandpass', 9000, 0.09, vol, this.music);
@@ -261,13 +276,13 @@ export class Sound {
     src.connect(hp); hp.connect(g); g.connect(this.music); src.start(t); src.stop(t + len);
   }
 
-  private pad(f: number, t: number, len: number, cutoff = 900) {
+  private pad(f: number, t: number, len: number, cutoff = 900, vol = 0.045) {
     const ctx = this.ctx!;
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = cutoff;
     const g = ctx.createGain();
     g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(0.045, t + 0.4);
-    g.gain.setValueAtTime(0.045, t + len - 0.3);
+    g.gain.linearRampToValueAtTime(vol, t + 0.4);
+    g.gain.setValueAtTime(vol, t + len - 0.3);
     g.gain.linearRampToValueAtTime(0, t + len);
     lp.connect(g); g.connect(this.music);
     for (const det of [-9, 9]) {
