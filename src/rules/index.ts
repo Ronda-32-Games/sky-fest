@@ -3,3 +3,4 @@ export * from './config.ts';
 export * from './rng.ts';
 export * from './sim.ts';
 export * from './validate.ts';
+export * from './daily.ts';

@@ -6,7 +6,7 @@
  *   retention  de los que entraron por primera vez el día X, cuántos volvieron el X+1 y el X+7
  *   funnel     por día: abrieron, primera partida, Practice, Daily empezado/terminado, sin intentos
  *   scores     score bands per mode (design, Tomi)
- *   design     promedios por día y modo: score, floes, animals, crashes, duration
+ *   design     promedios por día y modo: score, perfects, lit, skies, duration
  *   sources    de dónde entran (start_param del link)
  *   runs       cada partida, con el jugador en código
  *   players    un renglón por jugador
@@ -31,7 +31,7 @@ const pct = (x: number | null | undefined, n: number | null | undefined) => (x =
 const r1 = (x: unknown) => (x == null ? '' : Math.round(Number(x) * 10) / 10);
 
 export async function pseudonym(secret: string, uid: number): Promise<string> {
-  return toHex(await hmac(secret, `floe-rush:player:${uid}`)).slice(0, 12);
+  return toHex(await hmac(secret, `chain-pop:player:${uid}`)).slice(0, 12);
 }
 
 export function toCsv(rows: Row[]): string {
@@ -104,16 +104,16 @@ async function funnel(env: Env, q: Query): Promise<Row[]> {
   return [...days.values()].sort((a, b) => (a.day < b.day ? -1 : 1));
 }
 
-/** Score bands: games per 1000-point band. */
+/** Score bands: games per 50-point band. */
 async function scores(env: Env, q: Query): Promise<Row[]> {
   const { from, to } = range(q);
   const rows = await all<{ mode: string; bucket: number; n: number }>(env,
-    `SELECT mode, (score / 1000) * 1000 AS bucket, COUNT(*) AS n
+    `SELECT mode, (score / 50) * 50 AS bucket, COUNT(*) AS n
      FROM runs WHERE status = 'done' AND clean = 1 AND day BETWEEN ?1 AND ?2 GROUP BY mode, bucket ORDER BY mode, bucket`, from, to);
   const tot = new Map<string, number>();
   for (const r of rows) tot.set(r.mode, (tot.get(r.mode) ?? 0) + r.n);
   return rows.map(r => {
-    const hi = r.bucket + 999;
+    const hi = r.bucket + 49;
     return { mode: r.mode, scores: `${r.bucket}-${hi}`, from_score: r.bucket, games: r.n, pct: pct(r.n, tot.get(r.mode)) };
   });
 }
@@ -122,13 +122,13 @@ async function scores(env: Env, q: Query): Promise<Row[]> {
 async function design(env: Env, q: Query): Promise<Row[]> {
   const { from, to } = range(q);
   const rows = await all<Record<string, number | string>>(env,
-    `SELECT day, mode, COUNT(*) AS games, AVG(score) AS score, AVG(taps) AS taps, AVG(floes) AS floes,
-            AVG(animals) AS animals, AVG(crashes) AS crashes, AVG(duration_ms) AS duration_ms
+    `SELECT day, mode, COUNT(*) AS games, AVG(score) AS score, AVG(taps) AS taps, AVG(perfects) AS perfects,
+            AVG(lit) AS lit, AVG(skies) AS skies, AVG(duration_ms) AS duration_ms
      FROM runs WHERE status = 'done' AND clean = 1 AND day BETWEEN ?1 AND ?2 GROUP BY day, mode ORDER BY day, mode`, from, to);
   return rows.map(r => ({
     day: r.day!, mode: r.mode!, games: r.games!, avg_score: r1(r.score), avg_taps: r1(r.taps),
-    avg_floes: r1(r.floes), avg_animals: r1(r.animals), avg_crashes: r1(r.crashes),
-    crash_pct: pct(Number(r.crashes), Number(r.taps)), avg_run_s: r1(Number(r.duration_ms) / 1000),
+    avg_perfects: r1(r.perfects), avg_lit: r1(r.lit), avg_skies: r1(r.skies),
+    perfect_pct: pct(Number(r.perfects), Number(r.skies)), avg_run_s: r1(Number(r.duration_ms) / 1000),
   }));
 }
 
@@ -140,7 +140,7 @@ async function sources(env: Env, q: Query): Promise<Row[]> {
 async function runs(env: Env, q: Query): Promise<Row[]> {
   const { from, to } = range(q);
   const rows = await all<Record<string, number | string | null>>(env,
-    `SELECT day, started_at, user_id, mode, status, reason, clean, score, floes, taps, animals, crashes,
+    `SELECT day, started_at, user_id, mode, status, reason, clean, score, perfects, taps, lit, skies,
             cause, duration_ms, wall_ms, rules
      FROM runs WHERE day BETWEEN ?1 AND ?2 ORDER BY started_at LIMIT ?3`, from, to, MAX_ROWS);
   const out: Row[] = [];
@@ -159,7 +159,7 @@ async function players(env: Env, _q: Query): Promise<Row[]> {
             (SELECT COUNT(*) FROM runs r WHERE r.user_id = u.id AND r.mode = 'practice' AND r.status = 'done') AS practice_runs,
             (SELECT COUNT(*) FROM runs r WHERE r.user_id = u.id AND r.mode = 'daily') AS daily_runs,
             (SELECT MAX(score) FROM runs r WHERE r.user_id = u.id AND r.clean = 1) AS best_score,
-            (SELECT MAX(floes) FROM runs r WHERE r.user_id = u.id AND r.clean = 1) AS best_pics
+            (SELECT MAX(perfects) FROM runs r WHERE r.user_id = u.id AND r.clean = 1) AS best_pics
      FROM users u ORDER BY u.created_at LIMIT ?1`, MAX_ROWS);
   const out: Row[] = [];
   for (const r of rows) {

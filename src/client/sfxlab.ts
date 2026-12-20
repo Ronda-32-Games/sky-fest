@@ -3,21 +3,22 @@
  * Each row plays one cue with the classic Web Audio sound or the ZzFX one.
  */
 import type { Sound, SfxStyle } from './audio.ts';
-import { type Cue, SCALE } from './cues.ts';
+import { BASE_NOTE, burstNote, type Cue, MAX_STEP } from './cues.ts';
 
 const ROWS: Array<[string, Cue | 'click']> = [
-  ['Dive (first)', { cue: 'dive', note: SCALE[0] }],
-  ['Dive (streak top)', { cue: 'dive', note: SCALE[SCALE.length - 1] }],
-  ['Bonk', { cue: 'bonk' }],
-  ['Clear', { cue: 'clear' }],
-  ['End', { cue: 'end' }],
+  ['Launch (whistle + pop)', { cue: 'launch', note: BASE_NOTE }],
+  ['Pop (first of a chain)', { cue: 'pop', note: burstNote(1) }],
+  ['Pop (top of the climb)', { cue: 'pop', note: burstNote(MAX_STEP) }],
+  ['Fizzle (short of par / dud)', { cue: 'fizzle' }],
+  ['Perfect (crackle + chime)', { cue: 'perfect' }],
+  ['End of round', { cue: 'end' }],
   ['Button click', 'click'],
 ];
 
 export function showSfxLab(sound: Sound) {
   const box = document.createElement('div');
   box.id = 'sfxlab';
-  box.style.cssText = 'position:fixed;inset:0;z-index:99;background:#0b1e33;color:#fff;font:16px system-ui;padding:16px;overflow:auto';
+  box.style.cssText = 'position:fixed;inset:0;z-index:99;background:#1A0F2E;color:#FFF4E0;font:16px system-ui;padding:16px;overflow:auto';
   box.innerHTML = '<h2 style="margin:0 0 12px">SFX lab: Classic vs ZzFX</h2>';
   for (const [label, cue] of ROWS) {
     const row = document.createElement('div');
@@ -28,7 +29,7 @@ export function showSfxLab(sound: Sound) {
     for (const style of ['classic', 'zzfx'] as SfxStyle[]) {
       const b = document.createElement('button');
       b.textContent = style === 'classic' ? 'Classic' : 'ZzFX';
-      b.style.cssText = 'padding:12px 16px;font:inherit;border-radius:10px;border:0;background:' + (style === 'classic' ? '#3a6ea5' : '#e0794a') + ';color:#fff';
+      b.style.cssText = 'padding:12px 16px;font:inherit;border-radius:10px;border:0;background:' + (style === 'classic' ? '#2A1B47' : '#FFB627') + ';color:' + (style === 'classic' ? '#FFF4E0' : '#1A0F2E') + '';
       b.onclick = async () => {
         sound.unlock();
         await sound.whenZzfx();

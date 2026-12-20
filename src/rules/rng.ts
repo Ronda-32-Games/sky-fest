@@ -1,8 +1,8 @@
-/** Azar determinista: enteros de 32 bits con Math.imul, iguales en todo motor. */
+/** Deterministic randomness: 32-bit integers with Math.imul, identical in every engine. */
 
 export type Rng = () => number;
 
-/** mulberry32: devuelve números en [0, 1). */
+/** mulberry32: returns numbers in [0, 1). */
 export function mulberry32(seed: number): Rng {
   let s = seed | 0;
   return () => {
@@ -13,7 +13,7 @@ export function mulberry32(seed: number): Rng {
   };
 }
 
-/** Mezcla dos enteros en uno (para el ajuste de velocidad de cada piso). */
+/** Mixes two integers into one (sky seed = mix(round seed, sky number)). */
 export function mix(a: number, b: number): number {
   let h = (a ^ Math.imul(b | 0, 0x9e3779b1)) | 0;
   h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
@@ -21,7 +21,7 @@ export function mix(a: number, b: number): number {
   return (h ^ (h >>> 16)) | 0;
 }
 
-/** Normaliza cualquier número a semilla uint32. */
+/** Normalizes any number to a uint32 seed. */
 export function toSeed(n: number): number {
   return (Math.floor(n) >>> 0);
 }

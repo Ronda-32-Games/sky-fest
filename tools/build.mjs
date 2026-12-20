@@ -1,8 +1,8 @@
 // Build del cliente (dist/) y del servidor (dist-worker/) con esbuild.
 //   node tools/build.mjs            → dist/ para GitHub Pages
-//   node tools/build.mjs --serve    → servidor local en http://localhost:8037
+//   node tools/build.mjs --serve    → local server en http://localhost:8038
 //   node tools/build.mjs --worker   → dist-worker/worker.js
-// API_URL=https://slice-stack-api.<cuenta>.workers.dev node tools/build.mjs  → con Daily
+// API_URL=https://chain-pop-api.<cuenta>.workers.dev node tools/build.mjs  → con Daily
 import * as esbuild from 'esbuild';
 import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 
@@ -31,7 +31,7 @@ if (args.has('--worker')) {
   if (args.has('--serve')) {
     const ctx = await esbuild.context(opts);
     await ctx.watch();
-    const { port } = await ctx.serve({ servedir: 'dist', port: 8037 });
+    const { port } = await ctx.serve({ servedir: 'dist', port: 8038 });
     console.log(`http://localhost:${port}/  (?test, ?seed=32, ?tutorial, ?selftest)`);
   } else {
     await esbuild.build(opts);

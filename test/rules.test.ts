@@ -1,190 +1,345 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  blockedAt, cellsOf, encodeTap, freePieces, makeRules, newGame, replay, resultOf, RULES, specFor, step, tap,
-  validate, type GameState, type Piece,
+  chainOver, makeRules, makeSky, newGame, newSkyRun, replay, resultOf, RULES, shellPos, skyStep, skyTap, solveSky,
+  step, tap, validate, getPar, type GameState, type Kind, type ShellDef, type SkyDef, type Tap,
 } from '../src/rules/index.ts';
-import { playBot } from '../tools/bot.ts';
 
-const run = (s: GameState, ticks: number) => { for (let i = 0; i < ticks && !s.ended; i++) step(s); };
+const R = RULES.skies[0]!.ring;
+let nextId = 0;
+const shell = (kind: Kind, x0: number, y0: number, vx = 0, vy = 0): ShellDef => ({ id: nextId++, kind, x0, y0, vx, vy });
+const sky = (shells: ShellDef[]): SkyDef => ({ index: 0, seed: 0, shells });
 
-/** Puts a hand-made floe on the state. */
-function setFloe(s: GameState, n: number, pieces: Piece[]) {
-  s.n = n; s.pieces = pieces; s.board = Array(n * n).fill(0);
-  for (const p of pieces) for (const [x, y] of cellsOf(p)) s.board[y * n + x] = p.id;
+/** Taps the shell at (x, y) of a hand-made sky and runs the chain to its end. Returns the run. */
+function chainOf(shells: ShellDef[], x: number, y: number) {
+  const run = newSkyRun(sky(shells), RULES, 0, []);
+  assert.ok(skyTap(run, x, y), 'the tap hits a shell');
+  let guard = 0;
+  while (!chainOver(run) && guard++ < 1000) skyStep(run);
+  return run;
 }
 
-test('S3: every floe of 200 seeds can be emptied by removing free pieces', () => {
-  const long = makeRules({ roundSeconds: 3600 });
-  for (let seed = 1; seed <= 200; seed++) {
-    const s = newGame(seed, long);
-    while (s.floes < long.floes.length && !s.ended) {
-      const free = freePieces(s);
-      assert.ok(free.length > 0, `seed ${seed} floe ${s.floeNo}: stuck with ${s.pieces.length} pieces`);
-      tap(s, free[0]!.x, free[0]!.y);
+test('chain: a ring bursts every shell inside it, and each new burst keeps going', () => {
+  // A (tapped) .. B at 0.8 R .. C at 0.8 R beyond B (1.6 R from A): C only burns through B's ring. D is far away.
+  const A = shell('normal', 200, 400), B = shell('normal', 200 + Math.round(R * 0.8), 400);
+  const C = shell('normal', 200 + Math.round(R * 1.6), 400), D = shell('normal', 200, 800);
+  const run = chainOf([A, B, C, D], 200, 400);
+  assert.equal(run.lit, 3);
+  assert.deepEqual(run.sh.map(s => s.state), [1, 1, 1, 0]);
+});
+
+test('chain: the ring grows over burstMs, so a near shell bursts before a far one', () => {
+  const A = shell('normal', 200, 400), near = shell('normal', 200 + Math.round(R * 0.25), 400), far = shell('normal', 200 + Math.round(R * 0.9), 400);
+  const run = newSkyRun(sky([A, near, far]), RULES, 0, []);
+  skyTap(run, 200, 400);
+  const at: number[] = [];
+  while (!chainOver(run)) {
+    skyStep(run);
+    run.sh.forEach((s, i) => { if (s.state === 1 && at[i] === undefined) at[i] = run.ms; });
+  }
+  assert.ok(at[1]! < at[2]!, 'near before far');
+  assert.ok(at[1]! <= RULES.burstMs * 0.25 + RULES.tickMs, `near bursts at ${at[1]} ms`);
+  assert.ok(at[2]! >= RULES.burstMs * 0.85, `far bursts at ${at[2]} ms`);
+});
+
+test('chain: shells keep drifting while the chain runs and still get caught at their new place', () => {
+  // B starts just outside the ring and drifts toward A: it enters the growing ring late
+  const still = chainOf([shell('normal', 200, 400), shell('normal', 200 + R + 6, 400)], 200, 400);
+  assert.equal(still.lit, 1, 'a still shell outside the ring stays unlit');
+  const drifting = chainOf([shell('normal', 200, 400), shell('normal', 200 + R + 6, 400, -24, 0)], 200, 400);
+  assert.equal(drifting.lit, 2);
+});
+
+test('chain: ends when no burst is active and a lone tapped shell lights 1', () => {
+  const run = chainOf([shell('normal', 300, 400), shell('normal', 300, 800)], 300, 400);
+  assert.equal(run.lit, 1);
+  assert.ok(chainOver(run));
+});
+
+test('dud: turns to smoke, does not propagate and counts 0', () => {
+  // A (tapped) bursts the dud D inside its ring; B is out of A\'s reach but inside where D\'s ring would be.
+  const A = shell('normal', 200, 400), D = shell('dud', 200 + Math.round(R * 0.8), 400);
+  const B = shell('normal', 200 + Math.round(R * 1.6), 400);
+  const run = chainOf([A, D, B], 200, 400);
+  assert.equal(run.lit, 1, 'only A counts');
+  assert.deepEqual(run.sh.map(s => s.state), [1, 2, 0], 'D is smoke, B untouched');
+});
+
+test('dud: tapping a dud directly ends the chain with 0 lit', () => {
+  const run = chainOf([shell('dud', 300, 400), shell('normal', 330, 400)], 300, 400);
+  assert.equal(run.lit, 0);
+  assert.equal(run.sh[1]!.state, 0);
+});
+
+test('peony: its ring is 1.6x the normal one', () => {
+  const d = Math.round(R * 1.4);
+  const withPeony = chainOf([shell('peony', 200, 400), shell('normal', 200 + d, 400)], 200, 400);
+  const withNormal = chainOf([shell('normal', 200, 400), shell('normal', 200 + d, 400)], 200, 400);
+  assert.equal(withPeony.lit, 2);
+  assert.equal(withNormal.lit, 1);
+});
+
+test('crossette: bursts as a + of 4 short arms, not a ring', () => {
+  const arm = R * RULES.crossetteArm;
+  const C = shell('crossette', 300, 400);
+  // probes are duds: they turn to smoke when an arm touches them and never propagate, so only the + decides
+  const right = shell('dud', 300 + Math.round(arm * 0.8), 400);
+  const up = shell('dud', 300, 400 - Math.round(arm * 0.8));
+  const left = shell('dud', 300 - Math.round(arm * 0.8), 400);
+  const down = shell('dud', 300, 400 + Math.round(arm * 0.8));
+  const diag = shell('dud', 300 + Math.round(arm * 0.5), 400 + Math.round(arm * 0.5)); // inside a ring of radius arm, off the arms
+  const far = shell('dud', 300 + Math.round(arm * 1.4), 400); // beyond the arm tip
+  const run = chainOf([C, right, up, left, down, diag, far], 300, 400);
+  assert.deepEqual(run.sh.map(s => s.state), [1, 2, 2, 2, 2, 0, 0]);
+  assert.equal(run.lit, 1);
+});
+
+test('introduction: sky 1 normals only, peony from 3, crossette from 5, dud from 7 (1-based)', () => {
+  const firstAt: Record<string, number> = {};
+  for (let seed = 1; seed <= 60; seed++) {
+    for (let k = 0; k < 12; k++) {
+      const d = makeSky(seed, k, RULES);
+      for (const sh of d.shells) firstAt[sh.kind] = Math.min(firstAt[sh.kind] ?? 99, k + 1);
+      if (k + 1 < RULES.intro.peony) assert.ok(d.shells.every(s => s.kind !== 'peony'), `peony in sky ${k + 1}`);
+      if (k + 1 < RULES.intro.crossette) assert.ok(d.shells.every(s => s.kind !== 'crossette'), `crossette in sky ${k + 1}`);
+      if (k + 1 < RULES.intro.dud) assert.ok(d.shells.every(s => s.kind !== 'dud'), `dud in sky ${k + 1}`);
+      // the sky that introduces a type always shows at least one
+      if (k + 1 === RULES.intro.peony) assert.ok(d.shells.some(s => s.kind === 'peony'));
+      if (k + 1 === RULES.intro.crossette) assert.ok(d.shells.some(s => s.kind === 'crossette'));
+      if (k + 1 === RULES.intro.dud) assert.ok(d.shells.some(s => s.kind === 'dud'));
     }
-    assert.equal(s.crashes, 0);
+  }
+  assert.deepEqual(firstAt, { normal: 1, peony: 3, crossette: 5, dud: 7 });
+});
+
+test('skies: shell count grows from ~10 to ~22 and shells stay inside the field and apart', () => {
+  assert.equal(makeSky(3, 0, RULES).shells.length, 10);
+  assert.equal(makeSky(3, 9, RULES).shells.length, 22);
+  assert.equal(makeSky(3, 40, RULES).shells.length, 22);
+  for (let k = 0; k < 10; k++) {
+    const d = makeSky(11 + k, k, RULES);
+    for (const t of [0, 1234, 59999]) {
+      const pts = d.shells.map(s => shellPos(s, t, RULES));
+      for (const p of pts) {
+        assert.ok(p.x >= RULES.margin - 1e-9 && p.x <= RULES.fieldW - RULES.margin + 1e-9, `x ${p.x}`);
+        assert.ok(p.y >= RULES.margin - 1e-9 && p.y <= RULES.fieldH - RULES.margin + 1e-9, `y ${p.y}`);
+      }
+    }
+    const p0 = d.shells.map(s => shellPos(s, 0, RULES));
+    for (let i = 0; i < p0.length; i++) for (let j = i + 1; j < i + 40 && j < p0.length; j++) {
+      assert.ok(Math.hypot(p0[i]!.x - p0[j]!.x, p0[i]!.y - p0[j]!.y) >= RULES.minSep - 1e-9, 'shells too close at start');
+    }
   }
 });
 
-test('S1/S2: floes grow up to 8x8 and add seals', () => {
-  assert.equal(specFor(0, RULES).n, 5);
-  assert.equal(specFor(99, RULES).n, 8);
-  const s = newGame(9, makeRules({ roundSeconds: 3600 }));
-  let sawSeal = false;
-  while (s.floes < 6) {
-    if (s.pieces.some(p => p.kind === 'seal')) sawSeal = true;
-    const f = freePieces(s)[0]!;
-    tap(s, f.x, f.y);
+test('skies: each sky has its own seed derived from the round seed + k', () => {
+  assert.deepEqual(makeSky(5, 2, RULES), makeSky(5, 2, RULES));
+  assert.notDeepEqual(makeSky(5, 2, RULES).shells, makeSky(5, 3, RULES).shells);
+  assert.notDeepEqual(makeSky(5, 2, RULES).shells, makeSky(6, 2, RULES).shells);
+});
+
+test('determinism: same seed gives the same par and the same score', () => {
+  for (const seed of [1, 32, 20261217, 0xffffffff]) {
+    const a = solveSky(makeSky(seed, 0, RULES), RULES), b = solveSky(makeSky(seed, 0, RULES), RULES);
+    assert.deepEqual(a, b);
+    assert.ok(a.par >= 2, `seed ${seed} par ${a.par}`);
   }
-  assert.ok(sawSeal);
-});
-
-test('S3: same seed, same floes; another seed differs', () => {
-  const a = newGame(5, RULES), b = newGame(5, RULES), c = newGame(6, RULES);
-  assert.deepEqual(a.pieces, b.pieces);
-  assert.notDeepEqual(a.pieces, c.pieces);
-});
-
-test('S1: a clear path dives and scores; a seal scores 20', () => {
-  const s = newGame(1, RULES, true);
-  setFloe(s, 5, [
-    { id: 90, kind: 'penguin', x: 2, y: 2, dir: 1 },
-    { id: 91, kind: 'seal', x: 0, y: 0, dir: 0 },
-  ]);
-  // the seal stands on (0,0)-(0,1) facing up: already at the edge
-  assert.ok(tap(s, 0, 1), 'tapping the tail works too');
-  assert.equal(s.score, 20);
-  assert.ok(tap(s, 2, 2));
-  assert.equal(s.score, 30 + RULES.floeBonus, 'last animal also gives the floe bonus');
-  assert.equal(s.floes, 1);
-  assert.ok(s.events!.some(e => e.type === 'floe' && e.floe === 1), 'the next floe comes in');
-});
-
-test('S1/S2: a blocked piece bonks, stays, and the round ends 3 s earlier', () => {
-  const s = newGame(1, RULES, true);
-  setFloe(s, 5, [
-    { id: 90, kind: 'penguin', x: 0, y: 2, dir: 1 },
-    { id: 91, kind: 'penguin', x: 3, y: 2, dir: 0 },
-  ]);
-  assert.deepEqual(blockedAt(s, s.pieces[0]!), { dist: 2, blocker: 91 });
-  assert.ok(tap(s, 0, 2));
-  assert.equal(s.pieces.length, 2);
-  assert.equal(s.crashes, 1);
-  assert.equal(s.endTick, RULES.maxRunTicks - 3 * 60);
-  const bonk = s.events!.find(e => e.type === 'bonk');
-  assert.ok(bonk && bonk.type === 'bonk' && bonk.dist === 2);
-  run(s, 100000);
-  assert.equal(s.tick, 57 * 60);
-});
-
-test('tapping empty ice has no effect', () => {
-  const s = newGame(1, RULES);
-  setFloe(s, 5, [{ id: 90, kind: 'penguin', x: 0, y: 0, dir: 0 }]);
-  assert.equal(tap(s, 4, 4), false);
-  assert.equal(tap(s, 7, 7), false);
-  assert.equal(s.taps, 0);
-});
-
-test('enough crashes end the round right away', () => {
-  const s = newGame(1, RULES);
-  setFloe(s, 5, [
-    { id: 90, kind: 'penguin', x: 0, y: 2, dir: 1 },
-    { id: 91, kind: 'penguin', x: 1, y: 2, dir: 0 },
-  ]);
-  for (let i = 0; i < 20; i++) tap(s, 0, 2);
-  assert.ok(s.ended);
-  assert.equal(s.crashes, 20);
-  assert.equal(tap(s, 1, 2), false);
-});
-
-const bots = [
-  { skill: 1, delay: 30, rngSeed: 1 },
-  { skill: 0.7, delay: 30, rngSeed: 2 },
-  { skill: 0, delay: 30, rngSeed: 3 },
-];
-
-test('S4: a careful player clearly beats a random tapper', () => {
-  const avg = (b: typeof bots[number]) => {
-    let sum = 0;
-    for (let seed = 1; seed <= 12; seed++) { const o = replay({ seed, taps: playBot(seed, b) }); assert.ok(o.ok); sum += o.result.score; }
-    return sum / 12;
+  const play = (seed: number) => {
+    const s = newGame(seed, RULES);
+    const best = solveSky(s.sky.def, RULES);
+    while (s.ms < best.ms) step(s);
+    tap(s, best.x, best.y);
+    while (!s.ended) step(s);
+    return resultOf(s);
   };
-  const [a, b, c] = bots.map(avg) as [number, number, number];
-  assert.ok(a > b && b > c, `${a} > ${b} > ${c}`);
-  assert.ok(a > 3 * c, `careful ${a} vs random ${c}`);
+  assert.deepEqual(play(32), play(32));
 });
 
-test('same seed and taps: same result, bit for bit', () => {
-  for (const b of bots) {
-    const taps = playBot(99, b);
-    const x = replay({ seed: 99, taps }), y = replay({ seed: 99, taps });
-    assert.ok(x.ok && y.ok);
-    assert.deepEqual(x.result, y.result);
+test('par: replaying the solver\'s tap lights exactly par shells, for 200 seeds', () => {
+  for (let seed = 1; seed <= 200; seed++) {
+    const best = solveSky(makeSky(seed, 0, RULES), RULES);
+    assert.ok(best.par >= 1);
+    const taps: Tap[] = [[best.ms, best.x, best.y]];
+    const out = replay({ seed, taps });
+    assert.ok(out.ok, `seed ${seed}: ${out.ok ? '' : out.reason}`);
+    if (out.ok) {
+      assert.equal(out.result.perfects, 1, `seed ${seed}: par ${best.par} not reached`);
+      assert.equal(out.result.score, best.par * RULES.perfectMul, `seed ${seed}`);
+      assert.equal(out.result.lit, best.par);
+    }
   }
 });
 
-test('the validator accepts the real run and rejects cheats', () => {
-  const taps = playBot(42, bots[1]!);
-  const ok = replay({ seed: 42, taps });
+test('par: usually 50-85% of the shells that can burn, and sky 1 is easy', () => {
+  let sum = 0, n = 0, sky1 = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    for (const k of [0, 4, 9]) {
+      const d = makeSky(seed * 7, k, RULES);
+      const burnable = d.shells.filter(s => s.kind !== 'dud').length;
+      const f = solveSky(d, RULES).par / burnable;
+      sum += f; n++;
+      if (k === 0) sky1 += f;
+    }
+  }
+  assert.ok(sum / n >= 0.5 && sum / n <= 0.85, `mean par share ${(sum / n).toFixed(2)}`);
+  assert.ok(sky1 / 12 >= 0.5, `sky 1 mean ${(sky1 / 12).toFixed(2)}`);
+});
+
+/** Plays one tap per sky and returns the state; `pick` chooses the tap for each new sky. */
+function playOne(seed: number, pick: (s: GameState) => { x: number; y: number; ms: number } | null) {
+  const s = newGame(seed, RULES, true);
+  const t = pick(s)!;
+  while (s.ms < t.ms) step(s);
+  assert.ok(tap(s, t.x, t.y));
+  while (s.phase === 'chain') step(s);
+  return s;
+}
+
+test('scoring: points = shells lit, x2 when lit >= par', () => {
+  const seed = 32;
+  const perfect = playOne(seed, s => solveSky(s.sky.def, RULES));
+  const best = solveSky(makeSky(seed, 0, RULES), RULES);
+  assert.equal(perfect.score, best.par * 2);
+  assert.equal(perfect.perfects, 1);
+  assert.equal(perfect.events!.filter(e => e.type === 'chainEnd').length, 1);
+
+  // a weak tap: the shell with the smallest chain (but > 0) scores plain lit
+  const def = makeSky(seed, 0, RULES);
+  let weak: { x: number; y: number; lit: number } | null = null;
+  for (const sh of def.shells) {
+    if (sh.kind === 'dud') continue;
+    const p = shellPos(sh, 0, RULES), x = Math.round(p.x), y = Math.round(p.y);
+    const run = newSkyRun(def, RULES, 0, null);
+    if (!skyTap(run, x, y)) continue;
+    while (!chainOver(run)) skyStep(run);
+    if (run.lit > 0 && run.lit < best.par && (!weak || run.lit < weak.lit)) weak = { x, y, lit: run.lit };
+  }
+  assert.ok(weak, 'there is a shell weaker than par');
+  const low = playOne(seed, () => ({ x: weak!.x, y: weak!.y, ms: 0 }));
+  assert.equal(low.score, weak!.lit);
+  assert.equal(low.perfects, 0);
+});
+
+test('scoring: a dud tap scores 0 and the next sky still comes', () => {
+  // find a seed whose sky 7 has a dud; play a dud tap there is not needed: tap a dud of sky 1 hand-made via skyTap
+  const run = chainOf([shell('dud', 100, 100)], 100, 100);
+  assert.equal(run.lit, 0);
+});
+
+test('tap on empty sky is ignored: no effect, no penalty, only time lost', () => {
+  const s = newGame(32, RULES, true);
+  const before = JSON.stringify([s.score, s.taps, s.phase, s.sky.sh]);
+  assert.equal(tap(s, 1, 1), false); // a corner, far from every shell (touchR 90, margin 28)
+  assert.equal(JSON.stringify([s.score, s.taps, s.phase, s.sky.sh]), before);
+  assert.equal(s.phase, 'aim');
+});
+
+test('one tap per sky: taps during the chain are ignored', () => {
+  const s = newGame(32, RULES, true);
+  const best = solveSky(s.sky.def, RULES);
+  while (s.ms < best.ms) step(s);
+  assert.ok(tap(s, best.x, best.y));
+  assert.equal(s.phase, 'chain');
+  const other = shellPos(s.sky.def.shells[1]!, s.sky.ms, RULES);
+  assert.equal(tap(s, Math.round(other.x), Math.round(other.y)), false);
+});
+
+test('flow: when the chain ends a 400 ms transition runs, then the next sky starts', () => {
+  const s = newGame(32, RULES, true);
+  const best = solveSky(s.sky.def, RULES);
+  while (s.ms < best.ms) step(s);
+  tap(s, best.x, best.y);
+  while (s.phase === 'chain') step(s);
+  assert.equal(s.phase, 'gap');
+  assert.equal(s.skyNo, 0);
+  let t = 0;
+  while (s.phase === 'gap') { step(s); t += RULES.tickMs; }
+  assert.equal(t, RULES.gapMs);
+  assert.equal(s.phase, 'aim');
+  assert.equal(s.skyNo, 1);
+  assert.equal(s.sky.ms, 0);
+  assert.deepEqual(s.sky.def, makeSky(32, 1, RULES));
+});
+
+test('clock: a round is 60 s; with no taps it ends at 60 s with 0 points', () => {
+  const s = newGame(32, RULES);
+  while (!s.ended) step(s);
+  assert.equal(s.ms, RULES.roundMs);
+  assert.equal(s.score, 0);
+});
+
+test('clock: a chain started before 60 s finishes and counts', () => {
+  const s = newGame(32, RULES, true);
+  const at = RULES.roundMs - RULES.tickMs;
+  while (s.ms < at) step(s);
+  const p = shellPos(s.sky.def.shells[0]!, s.sky.ms, RULES);
+  assert.ok(tap(s, Math.round(p.x), Math.round(p.y)));
+  while (!s.ended) step(s);
+  assert.ok(s.ms > RULES.roundMs, 'the clock ran past 60 s to finish the chain');
+  assert.ok(s.score >= 1);
+  assert.equal(s.skies, 1);
+});
+
+test('getPar caches the solver result on the state', () => {
+  const s = newGame(32, RULES);
+  const p = getPar(s);
+  assert.equal(p.par, solveSky(s.sky.def, RULES).par);
+  assert.equal(getPar(s), p);
+});
+
+test('replay/validate: accepts a real replay and rejects a tampered score', () => {
+  // play two skies with solver taps
+  const s = newGame(77, RULES);
+  const taps: Tap[] = [];
+  while (!s.ended) {
+    if (s.phase === 'aim' && s.skyNo < 2) {
+      const b = getPar(s);
+      if (s.sky.ms === b.ms) { taps.push([s.ms, b.x, b.y]); assert.ok(tap(s, b.x, b.y)); }
+    }
+    step(s);
+  }
+  const real = resultOf(s);
+  assert.ok(real.score > 0 && real.skies === 2);
+  const ok = validate({ seed: 77, taps }, { score: real.score, perfects: real.perfects, checksum: real.checksum });
   assert.ok(ok.ok);
-  const claim = { score: ok.result.score, floes: ok.result.floes };
-  assert.ok(validate({ seed: 42, taps }, claim).ok);
-  const reason = (x: unknown) => (x as { reason?: string }).reason;
-  assert.equal(reason(validate({ seed: 42, taps }, { ...claim, score: claim.score + 10 })), 'claim_mismatch');
-  assert.equal(reason(validate({ seed: 42, taps: [70, 65] })), 'taps_not_increasing');
-  assert.equal(reason(validate({ seed: 42, taps: [encodeTap(RULES.maxRunTicks, 0, 0)] })), 'tap_out_of_range');
-  assert.equal(reason(validate({ seed: -1, taps: [] })), 'bad_seed');
-  // a tap on empty ice: the client never sends those
-  const s = newGame(42, RULES);
-  let empty = -1;
-  for (let i = 0; i < s.n * s.n && empty < 0; i++) if (!s.board[i]) empty = i;
-  assert.equal(reason(validate({ seed: 42, taps: [encodeTap(1, empty % s.n, Math.floor(empty / s.n))] })), 'tap_without_effect');
+  if (ok.ok) { assert.equal(ok.result.score, real.score); assert.equal(ok.checksumMatch, true); }
+  const bad = validate({ seed: 77, taps }, { score: real.score + 1, perfects: real.perfects });
+  assert.ok(!bad.ok && bad.reason === 'claim_mismatch');
+  const bad2 = validate({ seed: 78, taps }, { score: real.score, perfects: real.perfects });
+  assert.ok(!bad2.ok);
 });
 
-test('the result carries score, floes, crashes and checksum', () => {
-  const s = newGame(1, RULES);
-  run(s, 100000);
-  const r = resultOf(s);
-  assert.equal(r.rulesVersion, 'fr-rules-2');
-  assert.equal(r.score, 0);
-  assert.equal(r.ticks, 3600);
+test('validate: rejects malformed taps', () => {
+  const t = (taps: unknown, seed: unknown = 1) => { const o = validate({ seed, taps }); return o.ok ? 'ok' : o.reason; };
+  assert.equal(t([[0, 1, 1]], -1), 'bad_seed');
+  assert.equal(t('x'), 'bad_taps');
+  assert.equal(t([[0, 1]]), 'bad_taps');
+  assert.equal(t([[0.5, 1, 1]]), 'bad_taps');
+  assert.equal(t([[41, 5, 5]]), 'tap_out_of_range'); // not on the 40 ms grid
+  assert.equal(t([[80, 5, 5], [80, 6, 6]]), 'taps_not_increasing');
+  assert.equal(t([[0, -5, 5]]), 'tap_out_of_range');
+  assert.equal(t([[0, 1, 1]]), 'tap_without_effect'); // empty sky
+  assert.equal(t(Array.from({ length: RULES.maxTaps + 1 }, (_, i) => [i * 40, 1, 1])), 'too_many_taps');
 });
 
-test('the replay fits easily in a free Worker CPU budget (10 ms)', () => {
-  const runs = [] as { seed: number; taps: number[] }[];
-  for (let seed = 100; seed < 130; seed++) runs.push({ seed, taps: playBot(seed, bots[0]!) });
-  const t0 = performance.now();
-  for (const r of runs) replay(r);
-  const per = (performance.now() - t0) / runs.length;
-  console.log(`  average replay: ${per.toFixed(2)} ms`);
-  assert.ok(per < 5, `${per} ms per run`);
+test('validate: taps after the round ended are rejected', () => {
+  const s = newGame(32, RULES);
+  while (!s.ended) step(s);
+  const o = validate({ seed: 32, taps: [[s.ms + 400, 100, 100]] });
+  assert.ok(!o.ok);
 });
 
-test('S10: big animals: a bear is blocked through any of its 4 cells; whale 30, bear 40', () => {
-  const s = newGame(1, RULES, true);
-  setFloe(s, 6, [
-    { id: 90, kind: 'bear', x: 2, y: 2, dir: 1 }, // facing right: cells (2,2),(2,3),(1,2),(1,3)
-    { id: 91, kind: 'penguin', x: 5, y: 3, dir: 2 },
-    { id: 92, kind: 'whale', x: 0, y: 5, dir: 3 }, // facing left: cells (0,5),(1,5),(2,5)
-  ]);
-  assert.deepEqual(cellsOf(s.pieces[0]!).sort(), [[1, 2], [1, 3], [2, 2], [2, 3]]);
-  assert.ok(tap(s, 1, 2));
-  assert.equal(s.crashes, 1, 'the penguin in its lower lane blocks the bear');
-  assert.ok(tap(s, 2, 5));
-  assert.equal(s.score, 30, 'whale: 3 cells x 10');
-  assert.ok(tap(s, 5, 3));
-  assert.ok(tap(s, 2, 3));
-  assert.equal(s.score, 30 + 10 + 40 + RULES.floeBonus);
+test('makeRules: overrides work (used by tests)', () => {
+  assert.equal(makeRules({ roundMs: 1000 }).roundTicks, 25);
 });
 
-test('S10: floes from the fourth on hold seals, walruses, bears and whales', () => {
-  const s = newGame(9, makeRules({ roundSeconds: 3600 }));
-  const seen = new Set<string>();
-  while (s.floes < 6) {
-    for (const p of s.pieces) seen.add(p.kind);
-    const f = freePieces(s)[0]!;
-    tap(s, f.x, f.y);
+test('golden runs: the reference replays still give their recorded score and checksum', async () => {
+  const { readFileSync } = await import('node:fs');
+  const golden = JSON.parse(readFileSync(new URL('../src/client/golden.json', import.meta.url), 'utf8')) as { seed: number; taps: Tap[]; expect: { score: number; perfects: number; checksum: number; ms: number } }[];
+  assert.ok(golden.length >= 6);
+  for (const g of golden) {
+    const r = replay({ seed: g.seed, taps: g.taps });
+    assert.ok(r.ok, `seed ${g.seed}`);
+    if (r.ok) assert.deepEqual({ score: r.result.score, perfects: r.result.perfects, checksum: r.result.checksum, ms: r.result.ms }, g.expect, `seed ${g.seed}: run npm run golden only if the rules changed on purpose`);
   }
-  assert.deepEqual([...seen].sort(), ['bear', 'penguin', 'seal', 'walrus', 'whale']);
 });

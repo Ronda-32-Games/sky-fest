@@ -8,17 +8,17 @@
  * the server's duration check cover that (src/server).
  */
 import { maxTicks, type Rules, RULES } from './config.ts';
-import { decodeTap, newGame, type Result, resultOf, step, tap, TAP_CELLS } from './sim.ts';
+import { newGame, type Result, resultOf, step, tap, type Tap } from './sim.ts';
 
 export interface RunInput {
   seed: number;
-  /** encoded taps (tick * 64 + y * 8 + x) that had an effect, increasing */
-  taps: number[];
+  /** taps that had an effect, [roundMs, x, y], strictly increasing in roundMs */
+  taps: Tap[];
 }
 
 export interface Claim {
   score: number;
-  floes: number;
+  perfects: number;
   checksum?: number;
 }
 
@@ -36,13 +36,16 @@ export function checkShape(input: unknown, rules: Rules = RULES): ValidateFail |
   if (!i || typeof i.seed !== 'number' || !Number.isInteger(i.seed) || i.seed < 0 || i.seed > 0xffffffff) return 'bad_seed';
   if (!Array.isArray(i.taps)) return 'bad_taps';
   if (i.taps.length > rules.maxTaps) return 'too_many_taps';
-  const limit = maxTicks(rules) * TAP_CELLS;
+  const limit = maxTicks(rules) * rules.tickMs;
   let prev = -1;
   for (const t of i.taps) {
-    if (typeof t !== 'number' || !Number.isInteger(t)) return 'bad_taps';
-    if (t < 0 || t >= limit) return 'tap_out_of_range';
-    if (t <= prev) return 'taps_not_increasing';
-    prev = t;
+    if (!Array.isArray(t) || t.length !== 3) return 'bad_taps';
+    const [ms, x, y] = t as [number, number, number];
+    if (!Number.isInteger(ms) || !Number.isInteger(x) || !Number.isInteger(y)) return 'bad_taps';
+    if (ms < 0 || ms >= limit || ms % rules.tickMs !== 0) return 'tap_out_of_range';
+    if (x < 0 || x > rules.fieldW || y < 0 || y > rules.fieldH) return 'tap_out_of_range';
+    if (ms <= prev) return 'taps_not_increasing';
+    prev = ms;
   }
   return null;
 }
@@ -53,9 +56,9 @@ export function replay(input: RunInput, rules: Rules = RULES): ValidateOutcome {
   const taps = input.taps;
   let i = 0;
   while (!s.ended) {
-    while (i < taps.length && decodeTap(taps[i]!).tick === s.tick) {
-      const d = decodeTap(taps[i]!);
-      if (!tap(s, d.x, d.y)) return { ok: false, reason: 'tap_without_effect', result: resultOf(s) };
+    while (i < taps.length && taps[i]![0] === s.ms) {
+      const [, x, y] = taps[i]!;
+      if (!tap(s, x, y)) return { ok: false, reason: 'tap_without_effect', result: resultOf(s) };
       i++;
     }
     step(s);
@@ -70,7 +73,7 @@ export function validate(input: unknown, claim?: Claim, rules: Rules = RULES): V
   const out = replay(input as RunInput, rules);
   if (!out.ok || !claim) return out;
   const r = out.result;
-  if (r.score !== claim.score || r.floes !== claim.floes) {
+  if (r.score !== claim.score || r.perfects !== claim.perfects) {
     return { ok: false, reason: 'claim_mismatch', result: r };
   }
   return { ok: true, result: r, checksumMatch: claim.checksum === undefined ? null : claim.checksum === r.checksum };

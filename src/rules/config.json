@@ -1,27 +1,46 @@
 {
-  "rulesVersion": "fr-rules-2",
-  "tickHz": 60,
+  "rulesVersion": "cp-rules-1",
+  "tickMs": 40,
 
-  "fieldW": 720,
-  "fieldH": 1280,
-  "maxN": 8,
+  "fieldW": 600,
+  "fieldH": 960,
+  "margin": 28,
 
-  "roundSeconds": 60,
-  "crashSeconds": 3,
-  "cellPoints": 10,
-  "floeBonus": 50,
+  "roundMs": 60000,
+  "overrunMs": 30000,
+  "gapMs": 400,
+  "burstMs": 600,
 
-  "floes": [
-    { "n": 5, "penguin": 7, "seal": 0, "walrus": 0, "bear": 0, "whale": 0 },
-    { "n": 6, "penguin": 9, "seal": 1, "walrus": 0, "bear": 0, "whale": 0 },
-    { "n": 6, "penguin": 8, "seal": 1, "walrus": 1, "bear": 1, "whale": 0 },
-    { "n": 7, "penguin": 10, "seal": 2, "walrus": 1, "bear": 1, "whale": 1 },
-    { "n": 7, "penguin": 11, "seal": 2, "walrus": 2, "bear": 2, "whale": 1 },
-    { "n": 8, "penguin": 13, "seal": 2, "walrus": 2, "bear": 2, "whale": 2 },
-    { "n": 8, "penguin": 15, "seal": 3, "walrus": 3, "bear": 2, "whale": 2 }
+  "touchR": 90,
+  "shellR": 14,
+  "peonyMul": 1.6,
+  "crossetteArm": 1.25,
+  "crossetteHalf": 20,
+  "minSep": 48,
+  "speedMin": 4,
+  "speedMax": 24,
+
+  "parStepMs": 200,
+  "parWindowMs": 3000,
+  "perfectMul": 2,
+  "maxTaps": 400,
+
+  "intro": { "peony": 3, "crossette": 5, "dud": 7 },
+  "mix": { "peony": 0.2, "crossette": 0.16, "dud": 0.14 },
+  "near": 0.55,
+
+  "skies": [
+    { "n": 10, "ring": 170 },
+    { "n": 11, "ring": 150 },
+    { "n": 12, "ring": 140 },
+    { "n": 14, "ring": 132 },
+    { "n": 15, "ring": 126 },
+    { "n": 17, "ring": 120 },
+    { "n": 18, "ring": 116 },
+    { "n": 20, "ring": 112 },
+    { "n": 21, "ring": 112 },
+    { "n": 22, "ring": 110 }
   ],
 
-  "maxTaps": 2000,
-
-  "_notes": "Floe k uses floes[min(k, last)]. Counts per animal; points = 10 per cell (seal/walrus 20, whale 30, bear 40). A crash moves the end of the round crashSeconds earlier."
+  "_notes": "Sky k (0-based) uses skies[min(k, last)]. ring = normal burst radius in field units; peony = ring x peonyMul; crossette arms = ring x crossetteArm long, 2 x crossetteHalf wide. Times in ms, multiples of tickMs."
 }

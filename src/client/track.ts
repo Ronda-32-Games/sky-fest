@@ -6,7 +6,7 @@
  * - Cada partida de Practice terminada: /api/practice con semilla y toques (el servidor la rehace).
  * - Cada 60 s o al ocultarse: segundos con la app visible, Practice empezadas y pausas.
  */
-import type { Result } from '../rules/index.ts';
+import type { Result, Tap } from '../rules/index.ts';
 import { type DailyState, sendEvents, sendPractice, session, type SessionOut, trackingOn } from './api.ts';
 import type { TestMode } from './env.ts';
 
@@ -21,7 +21,7 @@ export interface Tracker {
   /** tutorial visto entero o cortado: se manda enseguida */
   tutorial(how: 'tutorial_done' | 'tutorial_skip'): void;
   add(event: 'practice_start' | 'pause', n?: number): void;
-  practice(seed: number, taps: number[], r: Result, wallMs: number): void;
+  practice(seed: number, taps: Tap[], r: Result, wallMs: number): void;
 }
 
 export function makeTracker(mode: TestMode): Tracker {

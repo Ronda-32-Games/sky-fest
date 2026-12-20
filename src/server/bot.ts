@@ -7,9 +7,10 @@ export type BotCall = (method: string, body: object) => Promise<BotReply>;
 
 import type { D1 } from './d1.ts';
 import { CIRCLE_SQL } from './boards.ts';
+import { dailyNumber } from '../rules/daily.ts';
 
-/** short name del Mini App en BotFather: `floerush` (ver README) */
-export const GAME_LINK = 'https://t.me/ronda32games_bot/floerush';
+/** short name del Mini App en BotFather: `chainpop` (ver README) */
+export const GAME_LINK = 'https://t.me/ronda32games_bot/chainpop';
 export const MAX_ALERTS_PER_FINISH = 40;
 const PLAY_BUTTON = (url: string) => ({ inline_keyboard: [[{ text: '▶ Play', url }]] });
 
@@ -28,7 +29,7 @@ export function botCall(token: string): BotCall {
   };
 }
 
-type Score = { score: number; floes: number };
+type Score = { score: number; perfects: number };
 export interface Recipient { id: number; score: number }
 
 /**
@@ -43,11 +44,11 @@ export async function alertRecipients(db: D1, uid: number, day: string, prev: Sc
      FROM daily_best b JOIN users u ON u.id = b.user_id
      WHERE b.day = ?2 AND b.user_id != ?1 AND u.alerts_on = 1 AND u.can_write = 1
        AND b.user_id IN (${CIRCLE_SQL})
-       AND (?3 > b.score OR (?3 = b.score AND ?4 > b.floes))
-       AND (?5 IS NULL OR NOT (?5 > b.score OR (?5 = b.score AND ?6 > b.floes)))
-     ORDER BY card DESC, b.score DESC, b.floes DESC, b.at
+       AND (?3 > b.score OR (?3 = b.score AND ?4 > b.perfects))
+       AND (?5 IS NULL OR NOT (?5 > b.score OR (?5 = b.score AND ?6 > b.perfects)))
+     ORDER BY card DESC, b.score DESC, b.perfects DESC, b.at
      LIMIT ${MAX_ALERTS_PER_FINISH}`,
-  ).bind(uid, day, now.score, now.floes, prev?.score ?? null, prev?.floes ?? null).all<Recipient & { card: number }>())
+  ).bind(uid, day, now.score, now.perfects, prev?.score ?? null, prev?.perfects ?? null).all<Recipient & { card: number }>())
     .results.map(r => ({ id: r.id, score: r.score }));
 }
 
@@ -57,7 +58,7 @@ export function safeName(name: string): string {
 }
 
 export function alertText(name: string, theirScore: number, yourScore: number): string {
-  return `${name} just beat you in today's Floe Rush: ${theirScore} vs your ${yourScore} points. Take it back!`;
+  return `${name} just beat you in today's Chain Pop: ${theirScore} vs your ${yourScore} points. Take it back!`;
 }
 
 /** Manda los avisos de a uno. 403 = el jugador bloqueó al bot: se apaga su permiso. 429 = se corta, sin reintentar. */
@@ -72,20 +73,21 @@ export async function sendAlerts(db: D1, bot: BotCall, name: string, score: numb
   return sent;
 }
 
-export const PAGES = 'https://ronda-32-games.github.io/floe-rush/';
+export const PAGES = 'https://ronda-32-games.github.io/chain-pop/';
 export const CARD_IMAGE = `${PAGES}share-card.jpg`;
 
-export function cardCaption(name: string, score: number): string {
-  return `${name} scored ${score} points in today's Floe Rush. Can you beat it?`;
+/** "🎆 Chain Pop #N · 84 pts · 3 perfect" plus the challenge line. */
+export function cardCaption(name: string, score: number, perfects: number, day: string): string {
+  return `🎆 Chain Pop #${dailyNumber(day)} · ${score} pts · ${perfects} perfect\n${name} challenges you. Can you beat it?`;
 }
 
 /** Mensaje de la tarjeta para savePreparedInlineMessage: foto, texto y ▶ Play con c_<código>. */
-export function cardMessage(uid: number, now: number, name: string, score: number, code: string) {
+export function cardMessage(uid: number, now: number, name: string, score: number, perfects: number, day: string, code: string) {
   return {
     user_id: uid, allow_user_chats: true, allow_group_chats: true,
     result: {
       type: 'photo', id: `c${uid}-${now}`, photo_url: CARD_IMAGE, thumbnail_url: CARD_IMAGE,
-      caption: cardCaption(safeName(name), score), reply_markup: PLAY_BUTTON(`${GAME_LINK}?startapp=c_${code}`),
+      caption: cardCaption(safeName(name), score, perfects, day), reply_markup: PLAY_BUTTON(`${GAME_LINK}?startapp=c_${code}`),
     },
   };
 }

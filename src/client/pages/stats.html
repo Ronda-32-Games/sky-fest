@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Floe Rush · Números</title>
+<title>Chain Pop · Números</title>
 <style>
 :root { --bg:#151A2D; --card:#1D2440; --line:#2C355A; --ink:#F2EDE3; --ink2:#F2EDE3B3; --ink3:#F2EDE380; --mark:#C5F04A; }
 * { box-sizing: border-box; }
@@ -36,7 +36,7 @@ th:first-child, td:first-child { text-align:left; } th { color:var(--ink2); font
 <body>
 <main>
 <div class="top">
-  <h1>Floe Rush · Números</h1>
+  <h1>Chain Pop · Números</h1>
   <div class="ctl" id="ranges">
     <button data-d="7">7 días</button><button data-d="30" class="on">30 días</button><button data-d="90">90 días</button>
   </div>
@@ -64,7 +64,7 @@ th:first-child, td:first-child { text-align:left; } th { color:var(--ink2); font
 </div>
 </main>
 <script>
-// Tablero de Floe Rush. Lee /api/stats del servidor con el STATS_TOKEN, que queda guardado solo
+// Tablero de Chain Pop. Lee /api/stats del servidor con el STATS_TOKEN, que queda guardado solo
 // en este navegador. La página no lleva ningún secreto.
 const API = '__API_URL__';
 const $ = (id) => document.getElementById(id);
@@ -86,7 +86,7 @@ async function download(name, from, to) {
   if (!r.ok) { alert('No se pudo bajar: ' + r.status); return; }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(await r.blob());
-  a.download = `floe-rush-${name}-${to}.csv`;
+  a.download = `chain-pop-${name}-${to}.csv`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
@@ -176,7 +176,7 @@ function render(ov, ret, pl, scores, design) {
     for (const k of Object.keys(r)) if (k !== 'day' && k !== 'mode' && k !== 'games' && r[k] !== '') a[k] = (a[k] || 0) + Number(r[k]) * r.games;
     a.games += r.games;
   }
-  const cols = [['avg_score', 'Puntaje'], ['avg_taps', 'Toques'], ['avg_floes', 'Témpanos'], ['avg_animals', 'Animales'], ['avg_crashes', 'Choques'], ['crash_pct', '% toques con choque'], ['avg_run_s', 'Duración s']];
+  const cols = [['avg_score', 'Puntaje'], ['avg_taps', 'Toques'], ['avg_perfects', 'Cielos perfectos'], ['avg_lit', 'Cohetes encendidos'], ['avg_skies', 'Cielos jugados'], ['perfect_pct', '% cielos perfectos'], ['avg_run_s', 'Duración s']];
   const rowsD = Object.values(agg);
   $('design').innerHTML = '<tr><th>Modo</th><th>Partidas</th>' + cols.map((c) => `<th>${c[1]}</th>`).join('') + '</tr>' +
     (rowsD.length ? rowsD.map((a) => `<tr><td>${a.mode}</td><td>${fmt(a.games)}</td>` + cols.map((c) => `<td>${a[c[0]] == null ? '—' : (Math.round(10 * a[c[0]] / a.games) / 10).toLocaleString('es-AR')}</td>`).join('') + '</tr>').join('')

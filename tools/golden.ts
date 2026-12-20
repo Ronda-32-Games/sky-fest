@@ -9,21 +9,21 @@ import { replay } from '../src/rules/index.ts';
 import { playBot } from './bot.ts';
 
 const cases = [
-  { seed: 32, bot: { skill: 0.95, delay: 30, rngSeed: 1 } },
-  { seed: 1, bot: { skill: 0.7, delay: 40, rngSeed: 2 } },
-  { seed: 20261217, bot: { skill: 0.4, delay: 25, rngSeed: 3 } },
-  { seed: 0xffffffff, bot: { skill: 0.85, delay: 35, rngSeed: 4 } },
-  { seed: 777, bot: { skill: 1, delay: 20, rngSeed: 5 } },
-  { seed: 4242, bot: { skill: 0.5, delay: 50, rngSeed: 6 } },
+  { seed: 32, bot: { skill: 0.95, delay: 20, rngSeed: 1 } },
+  { seed: 1, bot: { skill: 0.7, delay: 25, rngSeed: 2 } },
+  { seed: 20261217, bot: { skill: 0.4, delay: 15, rngSeed: 3 } },
+  { seed: 0xffffffff, bot: { skill: 0.85, delay: 30, rngSeed: 4 } },
+  { seed: 777, bot: { skill: 1, delay: 10, rngSeed: 5 } },
+  { seed: 4242, bot: { skill: 0.5, delay: 35, rngSeed: 6 } },
 ];
 
 const out = cases.map(({ seed, bot }) => {
   const taps = playBot(seed, bot);
   const r = replay({ seed, taps });
   if (!r.ok) throw new Error(`golden ${seed} invalid: ${r.reason}`);
-  const { score, floes, checksum, ticks } = r.result;
-  console.log(`seed ${seed}: score ${score}, ${floes} floes, ${r.result.crashes} crashes, ${taps.length} taps, checksum ${checksum.toString(16)}`);
-  return { seed, taps, expect: { score, floes, checksum, ticks } };
+  const { score, perfects, checksum, ms } = r.result;
+  console.log(`seed ${seed}: score ${score}, ${perfects} perfect, ${r.result.skies} skies, best chain ${r.result.bestChain}, ${taps.length} taps, checksum ${checksum.toString(16)}`);
+  return { seed, taps, expect: { score, perfects, checksum, ms } };
 });
 
 writeFileSync(new URL('../src/client/golden.json', import.meta.url), JSON.stringify(out) + '\n');

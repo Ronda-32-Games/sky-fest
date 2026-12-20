@@ -1,8 +1,8 @@
 {
-  "name": "floe-rush",
+  "name": "chain-pop",
   "version": "0.1.0",
   "private": true,
-  "description": "Floe Rush — Ronda 32. Reglas compartidas teléfono/servidor, cliente canvas y validador.",
+  "description": "Chain Pop — Ronda 32. Shared phone/server rules, canvas client and replay validator.",
   "type": "module",
   "scripts": {
     "dev": "node tools/build.mjs --serve",

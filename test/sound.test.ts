@@ -1,30 +1,36 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ACTION_SECONDS, cuesFor, diveNote, musicIntensity, riserBar, SCALE, sectionAt } from '../src/client/cues.ts';
-import type { Piece, SimEvent } from '../src/rules/index.ts';
+import { ACTION_SECONDS, BASE_NOTE, burstNote, cuesFor, MAX_STEP, musicIntensity, riserBar, sectionAt } from '../src/client/cues.ts';
+import type { SimEvent } from '../src/rules/index.ts';
 
-const pg: Piece = { id: 1, kind: 'penguin', x: 0, y: 0, dir: 0 };
-
-test('S6: each game event maps to its sound cue (swish+splash, bonk, marimba)', () => {
+test('First seconds: tap = launch whistle + pop; each burst of the chain pops a semitone higher', () => {
   const evs: SimEvent[] = [
-    { type: 'dive', piece: pg, points: 10, n: 5 },
-    { type: 'bonk', piece: pg, dist: 1, blocker: 2 },
-    { type: 'clear', floe: 0, bonus: 50 },
-    { type: 'floe', floe: 1, n: 6 },
-    { type: 'end', cause: 'time' },
+    { type: 'tap', shell: 0, x: 1, y: 1 },
+    { type: 'burst', shell: 0, kind: 'normal', x: 1, y: 1, n: 1 },
+    { type: 'burst', shell: 1, kind: 'normal', x: 1, y: 1, n: 2 },
+    { type: 'burst', shell: 2, kind: 'peony', x: 1, y: 1, n: 3 },
   ];
-  assert.deepEqual(cuesFor(evs).map(c => c.cue), ['dive', 'bonk', 'clear', 'end']);
+  const cues = cuesFor(evs);
+  assert.deepEqual(cues.map(c => c.cue), ['launch', 'pop', 'pop']);
+  assert.equal(cues[0]!.note, BASE_NOTE);
+  const semitone = Math.pow(2, 1 / 12);
+  assert.ok(Math.abs(cues[1]!.note! / cues[0]!.note! - semitone) < 1e-9);
+  assert.ok(Math.abs(cues[2]!.note! / cues[1]!.note! - semitone) < 1e-9);
 });
 
-test('S6: clean dives climb the scale and a bonk resets it', () => {
-  const combo = { n: 0 };
-  const dive = (): SimEvent => ({ type: 'dive', piece: pg, points: 10, n: 5 });
-  const a = cuesFor([dive()], combo)[0]!, b = cuesFor([dive()], combo)[0]!;
-  assert.equal(a.note, SCALE[0]);
-  assert.ok(b.note! > a.note!);
-  assert.equal(diveNote(99), SCALE[SCALE.length - 1]);
-  cuesFor([{ type: 'bonk', piece: pg, dist: 0, blocker: 2 }], combo);
-  assert.equal(cuesFor([dive()], combo)[0]!.note, SCALE[0]);
+test('First seconds: a perfect chain gets crackle + chime, a short chain or a dud a soft fizzle', () => {
+  const end = (perfect: boolean, dud = false): SimEvent => ({ type: 'chainEnd', lit: 5, par: 5, perfect, points: 5, dud });
+  assert.deepEqual(cuesFor([end(true)]).map(c => c.cue), ['perfect']);
+  assert.deepEqual(cuesFor([end(false)]).map(c => c.cue), ['fizzle']);
+  assert.deepEqual(cuesFor([end(false, true)]).map(c => c.cue), ['fizzle']);
+  assert.deepEqual(cuesFor([{ type: 'dud', shell: 0, x: 0, y: 0 }]).map(c => c.cue), []);
+  assert.deepEqual(cuesFor([{ type: 'sky', n: 2, shells: 10 }, { type: 'end' }]).map(c => c.cue), ['end']);
+});
+
+test('the pop climb stops at the top instead of going out of range', () => {
+  assert.equal(burstNote(-3), BASE_NOTE);
+  assert.equal(burstNote(MAX_STEP + 40), burstNote(MAX_STEP));
+  assert.ok(Math.abs(burstNote(12) / BASE_NOTE - 2) < 1e-9, 'twelve semitones = one octave');
 });
 
 test('in a match the music goes chill, groove, action and back to chill', () => {

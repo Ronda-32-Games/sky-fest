@@ -3,7 +3,7 @@
  * El cuerpo va como text/plain para que sea un pedido CORS simple (sin pregunta previa):
  * así también sale con keepalive cuando la app se cierra.
  */
-import type { Result } from '../rules/index.ts';
+import type { Result, Tap } from '../rules/index.ts';
 import type { Boards } from './challenge.ts';
 import { API_URL, tg } from './env.ts';
 import type { TestMode } from './env.ts';
@@ -26,7 +26,7 @@ async function post<T>(path: string, body: Record<string, unknown> = {}, keepali
   return await res.json() as T;
 }
 
-export interface DailyState { day: string; attemptsAllowed: number; attemptsUsed: number; attemptsLeft: number; best: { score: number; floes: number } | null; rank: number | null; players: number; resetsInMs: number }
+export interface DailyState { day: string; attemptsAllowed: number; attemptsUsed: number; attemptsLeft: number; best: { score: number; perfects: number } | null; rank: number | null; players: number; resetsInMs: number }
 export interface Challenger { name: string; score: number }
 export interface SessionOut {
   ok: boolean; daily?: DailyState; tutorialDone?: boolean; reason?: string;
@@ -45,8 +45,8 @@ export function startDaily(): Promise<DailyStart> {
 
 export interface FinishOut { ok: boolean; result?: Result; reason?: string; checksumMatch?: boolean | null; improved?: boolean; daily?: DailyState; boards?: Boards }
 
-export function finishDaily(token: string, taps: number[], r: Result): Promise<FinishOut> {
-  return post('/api/finish', { token, taps, claim: { score: r.score, floes: r.floes, checksum: r.checksum } });
+export function finishDaily(token: string, taps: Tap[], r: Result): Promise<FinishOut> {
+  return post('/api/finish', { token, taps, claim: { score: r.score, perfects: r.perfects, checksum: r.checksum } });
 }
 
 /** Tarjeta del desafío preparada por el servidor (savePreparedInlineMessage). */
@@ -58,8 +58,8 @@ export function setAlerts(body: { on?: boolean; canWrite?: true }): Promise<{ ok
   return post('/api/alerts', body);
 }
 
-export function sendPractice(seed: number, taps: number[], r: Result, wallMs: number): Promise<unknown> {
-  return post('/api/practice', { seed, taps, claim: { score: r.score, floes: r.floes, checksum: r.checksum }, wallMs });
+export function sendPractice(seed: number, taps: Tap[], r: Result, wallMs: number): Promise<unknown> {
+  return post('/api/practice', { seed, taps, claim: { score: r.score, perfects: r.perfects, checksum: r.checksum }, wallMs });
 }
 
 export function sendEvents(events: Record<string, number>, keepalive: boolean): Promise<unknown> {

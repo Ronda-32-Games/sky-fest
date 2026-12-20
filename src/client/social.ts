@@ -10,7 +10,7 @@ import { tg } from './env.ts';
 interface Store { get<T>(k: string): T | null; set(k: string, v: unknown): void }
 type Where = 'm' | 'r';
 type Tab = 'group' | 'friends' | 'world';
-const ASKED_WRITE = 'fr.askedWrite';
+const ASKED_WRITE = 'cp.askedWrite';
 /** si el servidor no arma la tarjeta en este tiempo, se usa el link simple */
 const SHARE_TIMEOUT_MS = 3000;
 
@@ -18,7 +18,7 @@ const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElem
 const hasOthers = (b: Boards) => b.friends.some(r => !r.me);
 
 export function makeSocial(store: Store) {
-  const me = { name: '', refCode: '', score: 0, canWrite: false, alertsOn: true };
+  const me = { name: '', refCode: '', score: 0, perfects: 0, day: '', canWrite: false, alertsOn: true };
   const boards: Record<Where, Boards | null> = { m: null, r: null };
   let tab: Tab = 'friends';
   /** abierto desde un grupo: arranca en la pestaña Group una sola vez, después manda la elección del jugador */
@@ -92,12 +92,12 @@ export function makeSocial(store: Store) {
         if (out.ok && out.id) { w.shareMessage(out.id); return; }
       } catch { /* respaldo */ }
     }
-    const url = fallbackShareUrl(gameLink(me.refCode || undefined), cardText(me.name, me.score));
+    const url = fallbackShareUrl(gameLink(me.refCode || undefined), cardText(me.name, me.score, me.perfects, me.day));
     if (w?.openTelegramLink) w.openTelegramLink(url); else open(url, '_blank');
   }
 
   function story() {
-    try { tg()?.shareToStory?.(STORY_IMAGE, { text: storyText(me.score) }); } catch { /* nada */ }
+    try { tg()?.shareToStory?.(STORY_IMAGE, { text: storyText(me.score, me.perfects, me.day) }); } catch { /* nada */ }
   }
 
   const alertsLink = el('l-alerts');
@@ -118,7 +118,8 @@ export function makeSocial(store: Store) {
       me.canWrite = !!s.canWrite || tg()?.initDataUnsafe?.user?.allows_write_to_pm === true;
       me.alertsOn = s.alertsOn !== false;
       const best = s.daily?.best;
-      if (best) me.score = best.score;
+      if (s.daily) me.day = s.daily.day;
+      if (best) { me.score = best.score; me.perfects = best.perfects; }
       alertsLink.hidden = false; alertsLabel();
       if (s.challenger) {
         const c = s.challenger;
@@ -133,7 +134,8 @@ export function makeSocial(store: Store) {
     onDailyResult(out: FinishOut): string {
       if (!out.boards) return '';
       const best = out.daily?.best;
-      if (best) me.score = best.score;
+      if (out.daily) me.day = out.daily.day;
+      if (best) { me.score = best.score; me.perfects = best.perfects; }
       boards.r = boards.m = out.boards;
       render('r'); render('m');
       el('b-challenge').hidden = false;

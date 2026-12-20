@@ -1,24 +1,24 @@
-# Floe Rush
+# Chain Pop
 
-Juego de Ronda 32: un puzzle de témpanos con pingüinos, para una mano. TypeScript web, canvas, sin motor (DEC-059), armado sobre el código de Loopix (que quedó sin publicar). Mini App de Telegram que sale de @ronda32games_bot.
+Juego de Ronda 32: una reacción en cadena con fuegos artificiales, para una mano. TypeScript web, canvas, sin motor (DEC-059), armado sobre la plantilla anterior del estudio (Daily, rankings, tarjeta de desafío, demo fantasma, ZzFX). Mini App de Telegram que sale de @ronda32games_bot.
 
-- Juego: `https://ronda-32-games.github.io/floe-rush/` (cuando se publique)
-- Brief aprobado: `docs/briefs/2026-12-17-floe-rush-new-game.md`. Tendencia de origen: los puzzles de "atasco" de 2026 (sacar piezas trabadas); tema, dibujos y niveles originales.
-- Parámetros en `src/rules/config.json`.
+- Juego: `https://ronda-32-games.github.io/chain-pop/` (cuando se publique)
+- Brief aprobado: `docs/briefs/2026-12-20-chain-pop-new-game.md`. Mecánica genérica de reacción en cadena; nombre, arte y reglas propios.
+- Parámetros en `src/rules/config.json`. Look e identidad en `docs/art-board.md`.
 
 ## Cómo se juega
 
-Un témpano cuadriculado lleno de animales, cada uno mirando hacia un lado (la flecha naranja): pingüino (1 casilla), foca (2 en fila), morsa (2 de costado), oso polar (2x2) y ballena (3 en fila).
+Una ronda dura 60 segundos de cielos seguidos. Cada cielo tiene cohetes que derivan despacio.
 
-- Tocás uno: si ninguna de sus casillas tiene a alguien entre ella y el borde en esa dirección, se tira al mar (10 puntos por casilla: pingüino 10, foca y morsa 20, ballena 30, oso 40).
-- Si hay alguien en el camino, choca, vuelve a su lugar y **la ronda termina 3 segundos antes**.
-- Témpano vacío: +50 y entra el siguiente, más grande (de 5x5 a 8x8; la foca aparece en el segundo, morsa y oso en el tercero, la ballena en el cuarto).
-- La ronda dura 60 segundos menos los choques.
-- Los témpanos se arman en orden inverso de salida, así que siempre se pueden vaciar.
-- La semilla define todos los témpanos: el Daily es igual para todos.
-- Ranking: puntaje; desempatan los témpanos vaciados; después, quién llegó primero.
+- **Un toque por cielo**: revienta el cohete más cercano (radio de toque generoso). Un toque en el cielo vacío no hace nada (no penaliza, solo pierde tiempo).
+- El anillo de la explosión crece unos 0,6 s y todo cohete que toque revienta también: la **cadena**. Los cohetes siguen derivando mientras dura.
+- Tipos: normal; **peonía** (anillo 1,6×); **crossette** (revienta en una + de 4 brazos cortos); **dud** (se vuelve humo, no propaga y vale 0). Cielo 1 solo normales; peonía desde el 3, crossette desde el 5, dud desde el 7.
+- Cuando no queda ninguna explosión activa, pasan 0,4 s y entra el cielo siguiente. El reloj de 60 s no se detiene durante la cadena; una cadena empezada antes de los 60 s termina y cuenta.
+- Puntos del cielo = cohetes encendidos (los duds valen 0), **×2 si llegaste al par**. El par lo calcula un solver: prueba cada cohete en tiempos muestreados (cada 200 ms en los primeros 3 s del cielo) y se queda con la mejor cadena.
+- Ranking: puntaje; desempatan los cielos perfectos; después, quién llegó primero.
+- La semilla define todos los cielos (cielo k = mezcla de la semilla de la ronda y k): el Daily es igual para todos.
 
-Quedan afuera: monedas, revivir, anuncios, Stars (v1.1), mapa de niveles y potenciadores.
+Quedan afuera: Stars, anuncios, skins, progresión, avisos de bot nuevos, video promo.
 
 ## Cómo está armado
 
@@ -30,7 +30,7 @@ test/         pruebas (node:test)
 tools/        build, bot de pruebas y partidas de referencia
 ```
 
-**La regla de oro:** una partida es `(semilla, toques)`, y cada toque se guarda como `tick × 64 + fila × 8 + columna`. El juego corre a pasos fijos de 1/60 s;  El servidor rehace la partida con el mismo `src/rules` y solo acepta el puntaje si da igual. `src/rules` solo usa sumas, restas, multiplicaciones y divisiones, que dan igual en Android, iPhone y el servidor; una prueba revisa que no use `Math.sin` y compañía.
+**La regla de oro:** una partida es `(semilla, toques)` y cada toque es `[ms de la ronda, x, y]` en unidades del campo (600×960, independiente de la pantalla). El juego corre a pasos fijos de 40 ms enteros; las posiciones de los cohetes y los radios de los anillos son fórmulas cerradas del tiempo, así que se dibujan suaves entre pasos. El servidor rehace la partida con el mismo `src/rules` y solo acepta el puntaje si da igual. `src/rules` solo usa `+ - * /` y `Math.sqrt/abs/min/max/floor/round` (iguales en Android, iPhone y el servidor); una prueba revisa que no use `Math.sin` y compañía.
 
 ## Comandos
 
@@ -38,7 +38,7 @@ tools/        build, bot de pruebas y partidas de referencia
 npm install
 npm test            # reglas, validador, trampas y servidor
 npm run typecheck
-npm run dev         # http://localhost:8037
+npm run dev         # http://localhost:8038
 npm run build       # dist/ para GitHub Pages
 npm run golden      # regenerar partidas de referencia (solo si cambian las reglas)
 ```
@@ -47,8 +47,8 @@ npm run golden      # regenerar partidas de referencia (solo si cambian las regl
 
 | En la dirección | Desde Telegram | Qué hace |
 | --- | --- | --- |
-| `?test` | `startapp=test` | panel ms (fps, tick, toques, velocidad, ancho, huella) |
-| `?seed=32` | `startapp=test_seed32` | torre fija, sin récord |
+| `?test` | `startapp=test` | panel ms (fps, ms de ronda, cielo, toques, cohetes, huella) |
+| `?seed=32` | `startapp=test_seed32` | cielos fijos, sin récord |
 | `?tutorial` | `startapp=tutorial` | muestra el tutorial aunque ya se haya visto |
 | `?selftest` | `startapp=selftest` | rehace 6 partidas de referencia en el motor del teléfono y dice PASS o FAIL |
 | `?sfxlab` | — | pantalla para comparar cada efecto: clásico (Web Audio) contra ZzFX |
@@ -56,7 +56,7 @@ npm run golden      # regenerar partidas de referencia (solo si cambian las regl
 
 ## Servidor (Daily y tracking)
 
-Cloudflare Worker `floe-rush-api` + D1 `floerush` (`src/server`, `migrations/`). Mismas rutas que Orbit Hop:
+Cloudflare Worker `chain-pop-api` + D1 `chain-pop` (`src/server`, `migrations/`). Mismas rutas que Orbit Hop:
 
 | Ruta | Qué hace |
 | --- | --- |
@@ -72,7 +72,7 @@ Cloudflare Worker `floe-rush-api` + D1 `floerush` (`src/server`, `migrations/`).
 | `POST /api/me/delete` | borra todo lo de quien pide |
 | `GET /api/stats/<informe>.csv\|.json` | informes sin nombres, con `Authorization: Bearer STATS_TOKEN` |
 
-Informes: `overview`, `retention`, `funnel`, `scores` (partidas por tramo de 1000 puntos), `design` (puntaje, témpanos, animales, choques, duración), `sources`, `runs`, `players`. Tablero: `stats.html`. Privacidad: `privacy.html`.
+Informes: `overview`, `retention`, `funnel`, `scores` (partidas por tramo de 50 puntos), `design` (puntaje, cielos perfectos, cohetes encendidos, cielos jugados, duración), `sources`, `runs`, `players`. Tablero: `stats.html`. Privacidad: `privacy.html`.
 
 ## Desafío del Daily
 
@@ -80,10 +80,14 @@ Igual que Orbit Hop: **Challenge friends** manda una tarjeta con foto y ▶ Play
 
 ## Para publicarlo (falta, nada de esto está hecho)
 
-1. Crear el repo `Ronda-32-Games/floe-rush` en GitHub y subir esta rama; activar Pages con GitHub Actions.
-2. En BotFather, crear el Mini App de @ronda32games_bot con short name **`floerush`** y la dirección de Pages. Si se elige otro nombre, cambiar `GAME_LINK` en `src/client/challenge.ts` y `src/server/bot.ts`.
-3. Crear la base D1 `floerush`, aplicar `migrations/`, publicar el Worker y cargar los secretos `BOT_TOKEN`, `TOKEN_SECRET`, `DAILY_SECRET` y `STATS_TOKEN` (como se hizo con Orbit Hop desde la PC, o con el secreto `CLOUDFLARE_API_TOKEN` en el repo para que lo haga el workflow).
+1. Crear el repo `Ronda-32-Games/chain-pop` en GitHub y subir esta rama; activar Pages con GitHub Actions.
+2. En BotFather, crear el Mini App de @ronda32games_bot con short name **`chainpop`** y la dirección de Pages. Si se elige otro nombre, cambiar `GAME_LINK` en `src/client/challenge.ts` y `src/server/bot.ts`.
+3. Crear la base D1 `chain-pop`, aplicar `migrations/`, publicar el Worker y cargar los secretos `BOT_TOKEN`, `TOKEN_SECRET`, `DAILY_SECRET` y `STATS_TOKEN` (como se hizo con Orbit Hop desde la PC, o con el secreto `CLOUDFLARE_API_TOKEN` en el repo para que lo haga el workflow).
 
 ## Sonido
 
-Efectos y música sintetizados en el navegador (`src/client/audio.ts`), sin archivos. Los efectos se generan con [ZzFX](https://github.com/KilledByAPixel/ZzFX) (MIT), que se carga recién con el primer toque y suena por nuestra cadena de audio (silencio y limitador); si no carga, quedan los efectos clásicos de Web Audio. La música es siempre nuestra. Qué suena con cada evento está en `src/client/cues.ts`: "swish" + chapuzón al tirarse (la nota sube con cada salto seguido sin chocar), "bonk" al chocar y marimba + chapuzón al vaciar un témpano. La música (fría: La menor con campanas de vidrio, 100 BPM) queda en la parte intensa en los últimos 15 segundos. El botón "Sound" del menú la apaga.
+Efectos y música sintetizados en el navegador (`src/client/audio.ts`), sin archivos. Los efectos se generan con [ZzFX](https://github.com/KilledByAPixel/ZzFX) (MIT), que se carga recién con el primer toque y suena por nuestra cadena de audio (silencio y limitador); si no carga, quedan los efectos clásicos de Web Audio. La música es siempre nuestra. Qué suena con cada evento está en `src/client/cues.ts`: silbido de lanzamiento + estallido al tocar; cada explosión de la cadena suena un semitono más agudo; chisporroteo + campanitas (3 notas) en la cadena perfecta; un "fizzle" suave si la cadena muere en un dud o queda corta del par. La música (festival lo-fi, Re mayor, 104 BPM, bucle sin corte) pasa a la parte intensa en los últimos 15 segundos. El botón "Sound" del menú la apaga.
+
+## Costo del servidor
+
+El servidor calcula el par de cada cielo jugado al rehacer la partida: unos 1,5 a 6 ms por cielo en V8, 25 a 70 ms por ronda completa. Pide el plan pago de Workers (el gratis corta en 10 ms de CPU); si hiciera falta bajar el costo, subir `parStepMs` en `src/rules/config.json` (y subir `rulesVersion`).

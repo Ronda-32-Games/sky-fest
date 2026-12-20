@@ -6,7 +6,7 @@
  * The duck gain dips the music under big hits without touching the music volume.
  * Browsers only allow sound after a tap, so nothing plays until unlock().
  */
-import { type Cue, riserBar, sectionAt } from './cues.ts';
+import { type Cue, LAG, riserBar, sectionAt } from './cues.ts';
 
 type Store = { get<T>(k: string): T | null; set(k: string, v: unknown): void };
 export type MusicMode = 'off' | 'menu' | 'play';
@@ -21,33 +21,38 @@ export type SfxStyle = 'classic' | 'zzfx';
  * Randomness stays 0 so a list always builds the same buffer (cached); playback varies the pitch.
  */
 const ZZ = {
-  plip: (f: number) => [1, 0, f, 0, .01, .1, 0, 1, 0, 0, f, .03, 0, 0, 0, 0, 0, 1, .02],
-  splash: [1, 0, 800, .01, .04, .22, 4, 1, -20, 0, 0, 0, 0, .6, 0, 0, 0, .8, 0, 0, -1800],
-  bonk: [1, 0, 200, 0, .03, .1, 2, 1.5, -15, 0, 0, 0, 0, 0, 0, .15, 0, 1, .02, 0, -1200],
-  tink: [1, 0, 1400, 0, 0, .08, 0, 1, 10],
-  chime: (f: number) => [1, 0, f, 0, .02, .22, 1, 1, 0, 0, 0, 0, .05, 0, 0, 0, 0, 1, 0, .3],
-  whoosh: [1, 0, 400, .02, .05, .45, 4, 1, -10, 0, 0, 0, 0, .3, 0, 0, 0, 1, 0, 0, -1200],
+  /** launch whistle: a thin tone that climbs */
+  whistle: [.5, 0, 700, .02, .14, .06, 0, 1, 14, 0, 0, 0, 0, 0, 0, 0, 0, .9, .03],
+  /** the pop of a burst, tuned: a blip with a puff of noise */
+  pop: (f: number) => [1, 0, f, 0, .005, .13, 0, 1.2, -3, 0, 0, 0, 0, .25, 0, 0, 0, .8, .02],
+  puff: [.7, 0, 260, 0, .01, .16, 4, 1.4, -8, 0, 0, 0, 0, .5, 0, 0, 0, .7, .03, 0, -900],
+  /** soft fizzle: a short hiss that dies out */
+  fizzle: [.5, 0, 380, .03, .1, .34, 4, 1, -5, 0, 0, 0, 0, 1.2, 0, 0, 0, .55, .05, 0, -1100],
+  crackle: [.45, 0, 1800, 0, .004, .03, 4, 1, 0, 0, 0, 0, 0, 2, 0, .3, 0, .6, 0, 0, 1200],
+  chime: (f: number) => [1, 0, f, 0, .02, .26, 0, 1, 0, 0, 0, 0, .05, 0, 0, 0, 0, 1, 0, .25],
+  shimmer: [.35, 0, 2600, .01, .12, .4, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, .7, .1, .2],
   fall: (f: number) => [1, 0, f, .01, .1, .4, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, .08],
   click: [1, 0, 1500, 0, 0, .03, 1, 1],
 } as const;
 
-const BPM = 100;
+const BPM = 104;
 const STEP = 60 / BPM / 4;   // one 16th note in seconds
+const SWING = 0.16;          // lo-fi shuffle: odd 16ths land a bit late (fraction of a step)
 const LOOKAHEAD = 0.12;      // schedule this far ahead (s)
-// Cold A minor loop, one chord per bar, open voicings: Am, Fmaj7, Cadd9, Esus4 (Hz, low octave).
+// Festival lo-fi loop in D major, one chord per bar, open voicings: D, Bm, G, A (Hz, low octave).
 const CHORDS = [
-  [110, 130.81, 164.81],
-  [87.31, 130.81, 164.81],
-  [130.81, 146.83, 196],
-  [82.41, 110, 123.47],
+  [146.83, 185, 220],
+  [123.47, 146.83, 185],
+  [98, 123.47, 146.83],
+  [110, 138.59, 164.81],
 ] as const;
 const ARP = [0, 2, 1, 2, 0, 2, 1, 2] as const;
-// Glass-bell lead for the action section: one 8th-note phrase per chord (A minor pentatonic, 0 = rest).
+// Glass-bell lead for the action section: one 8th-note phrase per chord (D major pentatonic, 0 = rest).
 const LEAD = [
-  [1318.5, 0, 1046.5, 0, 880, 0, 1046.5, 0],
-  [1046.5, 0, 880, 783.99, 0, 659.25, 0, 0],
-  [1174.66, 0, 1046.5, 0, 880, 0, 783.99, 0],
-  [880, 0, 0, 783.99, 0, 659.25, 0, 0],
+  [739.99, 0, 880, 0, 987.77, 0, 880, 0],
+  [987.77, 0, 880, 739.99, 0, 659.25, 0, 0],
+  [880, 0, 987.77, 0, 1174.66, 0, 987.77, 0],
+  [880, 0, 739.99, 659.25, 0, 587.33, 0, 0],
 ] as const;
 
 export class Sound {
@@ -70,7 +75,7 @@ export class Sound {
   private zzCache = new Map<string, AudioBuffer>();
 
   constructor(private store: Store) {
-    this.enabled = store.get<boolean>('ss.sound') ?? true;
+    this.enabled = store.get<boolean>('cp.sound') ?? true;
     // ?sfx=classic or ?sfx=zzfx picks the effects synth for a test run.
     const q = new URLSearchParams(globalThis.location?.search ?? '').get('sfx');
     this.style = q === 'classic' ? 'classic' : 'zzfx';
@@ -120,7 +125,7 @@ export class Sound {
 
   setEnabled(on: boolean) {
     this.enabled = on;
-    this.store.set('ss.sound', on);
+    this.store.set('cp.sound', on);
     if (this.ctx) this.master.gain.setTargetAtTime(on ? 0.8 : 0, this.ctx.currentTime, 0.05);
     if (on) this.unlock();
   }
@@ -165,18 +170,19 @@ export class Sound {
 
   private musicStep(bar: number, s: number, t: number) {
     const ch = CHORDS[bar % 4]!;
+    const ts = t + (s % 2 === 1 ? STEP * SWING : 0);
     const mode = this.mode === 'play' ? 'play' : 'menu';
     const sec = sectionAt(bar, mode, this.intensity);
     const inGame = mode === 'play';
     const action = sec === 'action', groove = sec === 'groove';
 
-    // icy pad: always; opens up in action
+    // warm pad: always; opens up in action
     if (s === 0) for (const f of ch) this.pad(f * 2, t, STEP * 16, action ? 1400 : 700);
-    // glass arpeggio: 8ths, 16ths in action
+    // soft keys arpeggio: 8ths, 16ths in action
     if (s % 2 === 0 || action) {
       const n = ARP[(action ? s : s >> 1) % ARP.length]!;
       const oct = action ? 8 : 4;
-      this.bell(ch[n]! * oct, t, inGame ? (action ? 0.028 : 0.04) : 0.03, 0.6);
+      this.bell(ch[n]! * oct, ts, inGame ? (action ? 0.028 : 0.04) : 0.03, 0.6);
     }
     if (!inGame) return;
 
@@ -184,8 +190,8 @@ export class Sound {
     const kick = action ? s % 4 === 0 : groove ? s === 0 || s === 8 || s === 11 : s === 0;
     if (kick) this.kick(t, action ? 0.4 : 0.3);
     if ((groove || action) && (s === 4 || s === 12)) this.clap(t);
-    if (groove && s % 4 === 2) this.ice(t, 0.03);
-    if (action) this.ice(t, s % 2 === 0 ? 0.025 : 0.04);
+    if (groove && s % 4 === 2) this.tick(ts, 0.03);
+    if (action) this.tick(ts, s % 2 === 0 ? 0.025 : 0.04);
     if (action && s === 0 && sectionAt(bar - 1, mode, this.intensity) !== 'action') this.crashCymbal(t);
 
     // bass
@@ -197,7 +203,7 @@ export class Sound {
     // lead
     if (action && s % 2 === 0) {
       const f = LEAD[bar % 4]![s >> 1]!;
-      if (f) this.bell(f, t, 0.06, 0.9);
+      if (f) this.bell(f, ts, 0.06, 0.9);
     }
 
     // build-up into the action
@@ -228,8 +234,8 @@ export class Sound {
     }
   }
 
-  /** Ice crackle: a tiny bright noise tick (the hi-hat of this song). */
-  private ice(t: number, vol: number) { this.noiseHit(t, 'highpass', 7500, 0.03, vol, this.music); }
+  /** A tiny bright noise tick (the hi-hat of this song, like vinyl dust). */
+  private tick(t: number, vol: number) { this.noiseHit(t, 'highpass', 6500, 0.03, vol, this.music); }
 
   private clap(t: number, vol = 0.18) {
     this.noiseHit(t, 'bandpass', 1800, 0.12, vol, this.music);
@@ -325,51 +331,63 @@ export class Sound {
     src.connect(g); g.connect(this.sfx); src.start(t);
   }
 
+  /** ZzFX version of each cue. */
   private playZz(c: Cue, t: number) {
     const n = c.note ?? 440;
     switch (c.cue) {
-      case 'dive':
-        this.zzPlay(t, .2, ZZ.plip(n * 2));
-        this.zzPlay(t + 0.12, .3, ZZ.splash);
+      case 'launch':
+        this.zzPlay(t - LAG, .22, ZZ.whistle, 1);
+        this.zzPlay(t, .3, ZZ.pop(n), 1);
+        this.zzPlay(t, .22, ZZ.puff);
         break;
-      case 'bonk':
-        this.zzPlay(t, .3, ZZ.bonk);
-        this.zzPlay(t + 0.06, .08, ZZ.tink);
+      case 'pop':
+        this.zzPlay(t, .24, ZZ.pop(n), 1);
+        this.zzPlay(t, .1, ZZ.puff);
         break;
-      case 'clear':
-        [523.25, 659.25, 783.99].forEach((f, i) => this.zzPlay(t + i * 0.08, .22, ZZ.chime(f), 1));
-        this.zzPlay(t + 0.26, .3, ZZ.whoosh);
-        this.dip(t, 0.8);
+      case 'fizzle':
+        this.zzPlay(t, .22, ZZ.fizzle);
+        break;
+      case 'perfect':
+        for (let i = 0; i < 7; i++) this.zzPlay(t + i * 0.034, .12, ZZ.crackle, 0.8 + (i % 3) * 0.25);
+        [587.33, 739.99, 880].forEach((f, i) => this.zzPlay(t + 0.12 + i * 0.1, .22, ZZ.chime(f), 1));
+        this.zzPlay(t + 0.42, .16, ZZ.shimmer);
+        this.dip(t, 0.9);
         break;
       case 'end':
-        [783.99, 659.25, 523.25, 392].forEach((f, i) => this.zzPlay(t + i * 0.12, .18, ZZ.fall(f), 1));
+        [880, 739.99, 587.33, 440].forEach((f, i) => this.zzPlay(t + i * 0.12, .18, ZZ.fall(f), 1));
         break;
     }
   }
 
   // ---- effects ------------------------------------------------------------
+  /** Everything but the launch whistle lands LAG seconds after the tap, with the burst visuals. */
   play(c: Cue) {
-    const t = this.ready();
-    if (t === null) return;
+    const now = this.ready();
+    if (now === null) return;
+    const t = now + LAG;
     if (this.style === 'zzfx' && this.zz) { this.playZz(c, t); return; }
+    // classic Web Audio fallback (same events, hand-made nodes)
     const out = this.sfx, n = c.note ?? 440;
     switch (c.cue) {
-      case 'dive':
-        this.noiseHit(t, 'bandpass', this.vary(1800), 0.12, 0.14, out, 4200);
-        this.tone('sine', n * 2, t, 0.12, 0.16, out);
-        this.noiseHit(t + 0.14, 'lowpass', 900, 0.28, 0.24, out, 300);
+      case 'launch':
+        this.tone('sine', 700, t - LAG, LAG, 0.1, out, 2200);
+        this.tone('sine', n, t, 0.14, 0.18, out);
+        this.noiseHit(t, 'lowpass', 1200, 0.16, 0.2, out, 300);
         break;
-      case 'bonk':
-        this.tone('square', 220, t, 0.09, 0.14, out, 110);
-        this.tone('sine', 1400, t + 0.06, 0.08, 0.08, out, 1900);
+      case 'pop':
+        this.tone('sine', n, t, 0.13, 0.16, out);
+        this.noiseHit(t, 'lowpass', 1400, 0.1, 0.1, out, 400);
         break;
-      case 'clear':
-        [523.25, 659.25, 783.99].forEach((f, i) => { this.tone('sine', f, t + i * 0.08, 0.22, 0.2, out); this.tone('sine', f * 4, t + i * 0.08, 0.05, 0.05, out); });
-        this.noiseHit(t + 0.26, 'lowpass', 1200, 0.5, 0.3, out, 250);
-        this.dip(t, 0.8);
+      case 'fizzle':
+        this.noiseHit(t, 'bandpass', 1400, 0.34, 0.12, out, 300);
+        break;
+      case 'perfect':
+        for (let i = 0; i < 7; i++) this.noiseHit(t + i * 0.034, 'highpass', 4000, 0.03, 0.1, out);
+        [587.33, 739.99, 880].forEach((f, i) => { this.tone('sine', f, t + 0.12 + i * 0.1, 0.26, 0.2, out); this.tone('sine', f * 4, t + 0.12 + i * 0.1, 0.05, 0.05, out); });
+        this.dip(t, 0.9);
         break;
       case 'end':
-        [783.99, 659.25, 523.25, 392].forEach((f, i) => this.tone('triangle', f, t + i * 0.12, 0.5, 0.15, out));
+        [880, 739.99, 587.33, 440].forEach((f, i) => this.tone('triangle', f, t + i * 0.12, 0.5, 0.15, out));
         break;
     }
   }

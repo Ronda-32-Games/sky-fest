@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handle, type Env } from '../src/server/worker.ts';
 import { signInitDataForTest } from '../src/server/telegram.ts';
-import { replay } from '../src/rules/index.ts';
+import { dailyNumber, replay } from '../src/rules/index.ts';
+import { utcDay } from '../src/server/token.ts';
 import { playBot } from '../tools/bot.ts';
 import { makeD1 } from './d1.ts';
 
@@ -59,8 +60,8 @@ function mk(env: Env, bot = fakeBot().bot) {
     const taps = playBot(s.data.seed, { skill, delay: 20, rngSeed });
     const r = replay({ seed: s.data.seed, taps });
     assert.ok(r.ok);
-    const end = now + (r.result.ticks / 60) * 1000 + 800;
-    const f = await call('/api/finish', { token: s.data.token, taps, claim: { score: r.result.score, floes: r.result.floes, checksum: r.result.checksum } }, end, who);
+    const end = now + r.result.ms + 800;
+    const f = await call('/api/finish', { token: s.data.token, taps, claim: { score: r.result.score, perfects: r.result.perfects, checksum: r.result.checksum } }, end, who);
     assert.equal(f.status, 200, JSON.stringify(f.data));
     return { f, r, end };
   };
@@ -147,10 +148,10 @@ test('código inválido se ignora', async () => {
 // ---- Task 3 -------------------------------------------------------------------
 
 const D0 = '2026-11-01';
-function seed(env: ReturnType<typeof makeEnv>, uid: number, name: string, score: number, floes: number, at = 1, day = D0) {
+function seed(env: ReturnType<typeof makeEnv>, uid: number, name: string, score: number, perfects: number, at = 1, day = D0) {
   env.DB.raw.prepare(`INSERT OR IGNORE INTO users (id, name, created_at, last_seen, can_write) VALUES (?1, ?2, 1, 1, 1)`).run(uid, name);
-  env.DB.raw.prepare(`INSERT OR REPLACE INTO daily_best (day, user_id, score, floes, run_id, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)`)
-    .run(day, uid, score, floes, `r${uid}${day}`, at);
+  env.DB.raw.prepare(`INSERT OR REPLACE INTO daily_best (day, user_id, score, perfects, run_id, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)`)
+    .run(day, uid, score, perfects, `r${uid}${day}`, at);
 }
 function befriend(env: ReturnType<typeof makeEnv>, a: number, b: number) {
   env.DB.raw.prepare(`INSERT OR IGNORE INTO friends (user_id, friend_id, since) VALUES (?1, ?2, 1), (?2, ?1, 1)`).run(a, b);
@@ -245,13 +246,13 @@ const NACHO: Who = { uid: 10, first: 'Nacho', last: 'Rud' };
 test('pasar a un amigo le manda el aviso con el texto exacto', async () => {
   const env = makeEnv(), fb = fakeBot(), { playDaily } = mk(env, fb.bot);
   const e = await expected();
-  seed(env, 11, 'Juan B.', e.score - 1, e.floes, 1); befriend(env, 10, 11);
+  seed(env, 11, 'Juan B.', e.score - 1, e.perfects, 1); befriend(env, 10, 11);
   await playDaily(NACHO);
   const s = sends(fb.log);
   assert.equal(s.length, 1);
   assert.equal(s[0]!.body.chat_id, 11);
-  assert.equal(s[0]!.body.text, `Nacho R. just beat you in today's Floe Rush: ${e.score} vs your ${e.score - 1} points. Take it back!`);
-  assert.deepEqual(s[0]!.body.reply_markup, { inline_keyboard: [[{ text: '▶ Play', url: 'https://t.me/ronda32games_bot/floerush' }]] });
+  assert.equal(s[0]!.body.text, `Nacho R. just beat you in today's Chain Pop: ${e.score} vs your ${e.score - 1} points. Take it back!`);
+  assert.deepEqual(s[0]!.body.reply_markup, { inline_keyboard: [[{ text: '▶ Play', url: 'https://t.me/ronda32games_bot/chainpop' }]] });
 });
 
 test('no avisa si el amigo no jugó hoy, lo apagó, no dio permiso o es del ranking mundial', async () => {
@@ -268,7 +269,7 @@ test('no avisa si el amigo no jugó hoy, lo apagó, no dio permiso o es del rank
 test('empatar no es pasar', async () => {
   const env = makeEnv(), fb = fakeBot(), { playDaily } = mk(env, fb.bot);
   const e = await expected();
-  seed(env, 11, 'Twin', e.score, e.floes); befriend(env, 10, 11);
+  seed(env, 11, 'Twin', e.score, e.perfects); befriend(env, 10, 11);
   await playDaily(NACHO);
   assert.equal(sends(fb.log).length, 0);
 });
@@ -340,10 +341,10 @@ test('arma la tarjeta con foto, texto y botón Play con el código del que desaf
   assert.equal(b.allow_group_chats, true);
   assert.notEqual(b.allow_channel_chats, true, 'en canales cualquiera que toque quedaría amigo de quien la puso');
   assert.equal(b.result.type, 'photo');
-  assert.equal(b.result.photo_url, 'https://ronda-32-games.github.io/floe-rush/share-card.jpg');
-  assert.equal(b.result.thumbnail_url, 'https://ronda-32-games.github.io/floe-rush/share-card.jpg');
-  assert.equal(b.result.caption, `Nacho R. scored ${r.result.score} points in today's Floe Rush. Can you beat it?`);
-  assert.deepEqual(b.result.reply_markup, { inline_keyboard: [[{ text: '▶ Play', url: `https://t.me/ronda32games_bot/floerush?startapp=c_${code}` }]] });
+  assert.equal(b.result.photo_url, 'https://ronda-32-games.github.io/chain-pop/share-card.jpg');
+  assert.equal(b.result.thumbnail_url, 'https://ronda-32-games.github.io/chain-pop/share-card.jpg');
+  assert.equal(b.result.caption, `🎆 Chain Pop #${dailyNumber(utcDay(end))} · ${r.result.score} pts · ${r.result.perfects} perfect\nNacho R. challenges you. Can you beat it?`);
+  assert.deepEqual(b.result.reply_markup, { inline_keyboard: [[{ text: '▶ Play', url: `https://t.me/ronda32games_bot/chainpop?startapp=c_${code}` }]] });
   assert.ok(b.result.id.length > 0 && b.result.id.length <= 64);
 });
 
