@@ -28,6 +28,11 @@ interface Floater { x: number; y: number; txt: string; life: number; max: number
 interface Streak { x: number; y: number; t: number }
 interface Ripple { x: number; y: number; t: number }
 interface End { perfect: boolean; points: number; lit: number; t: number; done: boolean }
+/** A shell left unlit when its sky ended: it dims and sinks instead of vanishing (screen px). */
+interface Leftover { kind: Kind; vx: number; vy: number; x: number; y: number; r: number; i: number; t: number }
+
+/** Seconds a new sky's shells take to rise from the skyline, and the most a shell waits to launch. */
+const RISE_S = 0.45, RISE_STAGGER = 0.35, FADE_S = 0.9;
 
 const INTRO_TEXT: Record<string, string> = {
   peony: 'BIG PEONY: a bigger ring',
@@ -47,6 +52,11 @@ export class Renderer {
   private streaks: Streak[] = [];
   private ripples: Ripple[] = [];
   private ends: End[] = [];
+  private leftovers: Leftover[] = [];
+  /** shells drawn last frame, so the next sky can take them over as leftovers */
+  private visible: Leftover[] = [];
+  /** real seconds since the current sky appeared (drives the launch from the skyline) */
+  private arrive = 99;
   private shake = 0;
   private flash = 0;
   /** chain number on screen (grows as the bursts start) and its pop animation */
@@ -124,6 +134,10 @@ export class Renderer {
       switch (e.type) {
         case 'sky': {
           this.shown = 0; this.counterLife = 0;
+          // no hard cut: the unlit shells of the last sky dim and sink, the new ones launch up
+          this.leftovers = this.visible.map(v => ({ ...v, t: 0 }));
+          this.visible = [];
+          this.arrive = 0;
           for (const kind of ['peony', 'crossette', 'dud'] as const) {
             if (e.n === r.intro[kind] && !this.demo) {
               this.floaters.push({ x: this.W / 2, y: this.oy + 70, txt: INTRO_TEXT[kind]!, life: 2.4, max: 2.4, c: LOOK.ink, size: 20 });
@@ -217,18 +231,44 @@ export class Renderer {
     this.ripples = this.ripples.filter(q => q.t < 0.5);
     for (const f of this.floaters) f.life -= dtS;
     this.floaters = this.floaters.filter(f => f.life > 0);
+    this.arrive += dtS;
+    for (const l of this.leftovers) l.t += dtS;
+    this.leftovers = this.leftovers.filter(l => l.t < FADE_S);
 
     const skyMs = s.sky.ms + accMs;
     const defs = s.sky.def.shells, rt = s.sky.sh;
+    const y0 = this.H - 40;
+    this.visible = [];
 
     // ---- additive pass: glows, rings, sparks
     c.globalCompositeOperation = 'lighter';
+    for (const l of this.leftovers) {
+      const a = 1 - l.t / FADE_S;
+      c.globalAlpha = a * a * 0.8;
+      if (l.kind === 'dud') continue;
+      this.drawShell(c, l.kind, l.vx, l.vy, l.x, l.y + l.t * l.t * 260, l.r * (0.6 + 0.4 * a), l.i);
+    }
+    c.globalAlpha = 1;
     for (let i = 0; i < defs.length; i++) {
       if (rt[i]!.state !== 0) continue;
       const d = defs[i]!;
-      if (d.kind === 'dud') continue;
       const p = shellPos(d, skyMs, s.rules);
-      this.drawShell(c, d.kind, d.vx, d.vy, p.x * k + ox, p.y * k + oy, shellRadius(d.kind, s.rules) * k, i);
+      const x = p.x * k + ox, y = p.y * k + oy, r = shellRadius(d.kind, s.rules) * k;
+      this.visible.push({ kind: d.kind, vx: d.vx, vy: d.vy, x, y, r, i, t: 0 });
+      // launch from the skyline: a rising spark with a trail, the shell shows when it arrives
+      const delay = ((i * 37) % 11) / 11 * RISE_STAGGER;
+      const a = Math.min(1, Math.max(0, (this.arrive - delay) / RISE_S));
+      if (a < 1) {
+        if (a <= 0) continue;
+        const e = 1 - (1 - a) * (1 - a), hy = y0 + (y - y0) * e;
+        const g = c.createLinearGradient(x, hy, x, hy + 90);
+        g.addColorStop(0, 'rgba(255,244,224,.85)'); g.addColorStop(1, 'rgba(255,182,39,0)');
+        c.strokeStyle = g; c.lineWidth = 2.5; c.beginPath(); c.moveTo(x, hy); c.lineTo(x, hy + 90); c.stroke();
+        c.fillStyle = LOOK.ink; c.beginPath(); c.arc(x, hy, 2.5, 0, 6.2832); c.fill();
+        continue;
+      }
+      if (d.kind === 'dud') continue;
+      this.drawShell(c, d.kind, d.vx, d.vy, x, y, r, i);
     }
     for (const q of this.streaks) { // launch trail from the skyline up to the tapped shell
       const a = Math.min(1, q.t / LAG), bx = q.x * k + ox, by = q.y * k + oy, y0 = this.H - 40;
@@ -252,6 +292,7 @@ export class Renderer {
     c.globalCompositeOperation = 'source-over';
     for (let i = 0; i < defs.length; i++) {
       if (defs[i]!.kind !== 'dud' || rt[i]!.state !== 0) continue;
+      if (this.arrive < ((i * 37) % 11) / 11 * RISE_STAGGER + RISE_S) continue; // still rising
       const p = shellPos(defs[i]!, skyMs, s.rules);
       this.drawDud(c, p.x * k + ox, p.y * k + oy, shellRadius('dud', s.rules) * k);
     }

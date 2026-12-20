@@ -35,24 +35,23 @@ const ZZ = {
   click: [1, 0, 1500, 0, 0, .03, 1, 1],
 } as const;
 
-const BPM = 104;
+const BPM = 116;
 const STEP = 60 / BPM / 4;   // one 16th note in seconds
-const SWING = 0.16;          // lo-fi shuffle: odd 16ths land a bit late (fraction of a step)
+const SWING = 0.1;           // light shuffle: odd 16ths land a bit late (fraction of a step)
 const LOOKAHEAD = 0.12;      // schedule this far ahead (s)
-// Festival lo-fi loop in D major, one chord per bar, open voicings: D, Bm, G, A (Hz, low octave).
-const CHORDS = [
-  [146.83, 185, 220],
-  [123.47, 146.83, 185],
-  [98, 123.47, 146.83],
-  [110, 138.59, 164.81],
-] as const;
+// Christmas loop: our own arrangement of the "Jingle Bells" chorus (J. L. Pierpont, 1857, public
+// domain) in D major, 16 bars, one chord per bar (Hz, low octave).
+const D = [146.83, 185, 220], G = [98, 123.47, 146.83], E = [164.81, 207.65, 246.94], A = [110, 138.59, 164.81];
+const CHORDS = [D, D, D, D, G, D, E, A, D, D, D, D, G, D, A, D] as const;
 const ARP = [0, 2, 1, 2, 0, 2, 1, 2] as const;
-// Glass-bell lead for the action section: one 8th-note phrase per chord (D major pentatonic, 0 = rest).
+// Melody on a celesta, one 8th-note slot per entry (0 = rest).
+const NOTE = { D: 587.33, E: 659.25, Fs: 739.99, G: 783.99, A: 880 } as const;
+const JINGLE = [NOTE.Fs, 0, NOTE.Fs, 0, NOTE.Fs, 0, 0, 0], ALL_THE_WAY = [NOTE.Fs, 0, NOTE.A, 0, NOTE.D, 0, 0, NOTE.E], HOLD = [NOTE.Fs, 0, 0, 0, 0, 0, 0, 0];
 const LEAD = [
-  [739.99, 0, 880, 0, 987.77, 0, 880, 0],
-  [987.77, 0, 880, 739.99, 0, 659.25, 0, 0],
-  [880, 0, 987.77, 0, 1174.66, 0, 987.77, 0],
-  [880, 0, 739.99, 659.25, 0, 587.33, 0, 0],
+  JINGLE, JINGLE, ALL_THE_WAY, HOLD,
+  [NOTE.G, 0, NOTE.G, 0, NOTE.G, 0, 0, NOTE.G], [NOTE.G, 0, NOTE.Fs, 0, NOTE.Fs, 0, NOTE.Fs, NOTE.Fs], [NOTE.Fs, 0, NOTE.E, 0, NOTE.E, 0, NOTE.Fs, 0], [NOTE.E, 0, 0, 0, NOTE.A, 0, 0, 0],
+  JINGLE, JINGLE, ALL_THE_WAY, HOLD,
+  [NOTE.G, 0, NOTE.G, 0, NOTE.G, 0, 0, NOTE.G], [NOTE.G, 0, NOTE.Fs, 0, NOTE.Fs, 0, NOTE.Fs, NOTE.Fs], [NOTE.A, 0, NOTE.A, 0, NOTE.G, 0, NOTE.E, 0], [NOTE.D, 0, 0, 0, 0, 0, 0, 0],
 ] as const;
 
 export class Sound {
@@ -169,7 +168,7 @@ export class Sound {
   }
 
   private musicStep(bar: number, s: number, t: number) {
-    const ch = CHORDS[bar % 4]!;
+    const ch = CHORDS[bar % CHORDS.length]!;
     const ts = t + (s % 2 === 1 ? STEP * SWING : 0);
     const mode = this.mode === 'play' ? 'play' : 'menu';
     const sec = sectionAt(bar, mode, this.intensity);
@@ -184,6 +183,13 @@ export class Sound {
       const oct = action ? 8 : 4;
       this.bell(ch[n]! * oct, ts, inGame ? (action ? 0.028 : 0.04) : 0.03, 0.6);
     }
+    // the carol melody: soft in the menu and the chill bars, brighter in groove and action
+    if (s % 2 === 0) {
+      const f = LEAD[bar % LEAD.length]![s >> 1]!;
+      if (f) this.bell(f, ts, !inGame ? 0.035 : action ? 0.07 : groove ? 0.06 : 0.045, 0.9);
+    }
+    // sleigh bells: quarters in chill, 8ths in groove, 16ths in action
+    if (inGame && (action || (groove ? s % 2 === 0 : s % 4 === 0))) this.sleigh(ts, s % 4 === 0 ? 0.07 : 0.045);
     if (!inGame) return;
 
     // drums
@@ -199,12 +205,6 @@ export class Sound {
     if (sec === 'chill' && s === 0) this.tone('sine', root, t, 0.5, 0.2, this.music);
     if (groove && [0, 3, 6, 8, 10, 14].includes(s)) this.tone('sine', s === 6 || s === 14 ? root * 1.5 : root, t, 0.2, 0.24, this.music);
     if (action && s % 2 === 0) this.bass(s % 4 === 2 ? root * 2 : root, t);
-
-    // lead
-    if (action && s % 2 === 0) {
-      const f = LEAD[bar % 4]![s >> 1]!;
-      if (f) this.bell(f, ts, 0.06, 0.9);
-    }
 
     // build-up into the action
     if (riserBar(bar, mode) && this.intensity === 1) {
@@ -236,6 +236,13 @@ export class Sound {
 
   /** A tiny bright noise tick (the hi-hat of this song, like vinyl dust). */
   private tick(t: number, vol: number) { this.noiseHit(t, 'highpass', 6500, 0.03, vol, this.music); }
+
+  /** Sleigh bells: a short bright jingle of high noise plus two quiet metallic partials. */
+  private sleigh(t: number, vol: number) {
+    this.noiseHit(t, 'bandpass', 9000, 0.09, vol, this.music);
+    this.tone('square', 2637, t, 0.03, vol * 0.08, this.music);
+    this.tone('square', 3520, t + 0.012, 0.025, vol * 0.06, this.music);
+  }
 
   private clap(t: number, vol = 0.18) {
     this.noiseHit(t, 'bandpass', 1800, 0.12, vol, this.music);
