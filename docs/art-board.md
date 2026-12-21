@@ -12,7 +12,7 @@ Brief: `docs/briefs/2026-12-20-sky-fest-new-game.md`. Everything is drawn on can
 ## First seconds
 - Sound events: main action = launch whistle + pop on the tapped shell; chain = each burst pops a semitone higher than the last; error = soft fizzle when the chain dies on a dud or ends short of par; reward = crackle + 3-note chime on a perfect chain (source: ZzFX, classic Web Audio as fallback).
 - Focus in the first 2 s: the big chain counter "×7" growing at the centre of the sky while the chain runs; in the ghost demo, the best shell pulses with a hand hint.
-- Music loop: Web Audio synth, Christmas: our own arrangement of the "Jingle Bells" chorus (1857, public domain) on a celesta, sleigh bells, D major, 116 BPM, generated in code, no file; no gap at the loop point (changed from festival lo-fi 104 BPM on Ignacio's request, 2026-12-20).
+- Music loop: Web Audio synth, Christmas: our own arrangement of the "Jingle Bells" chorus (1857, public domain) on a celesta, sleigh bells, bass and drums, no pads or synth chords, D major, 140 BPM, generated in code, no file; no gap at the loop point (changed from festival lo-fi 104 BPM on Ignacio's request, 2026-12-20).
 
 ## Decisions (build 1)
 - Theme variables: `--bg #1A0F2E`, `--panel #2A1B47`, `--ink #FFF4E0`, `--gold #FFB627`, `--pink #FF4D8D` in `src/client/index.html`; the canvas palette is `LOOK` in `src/client/render.ts`. No template theme variable is left at its default.

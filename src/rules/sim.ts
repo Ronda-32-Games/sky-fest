@@ -4,7 +4,7 @@
  *
  * Rules:
  * - A round is 60 s of back-to-back skies. Each sky is a field of shells drifting slowly
- *   (straight lines the way they point; a shell that leaves the field is lost). ONE tap per sky: it bursts the nearest shell within
+ *   (straight lines the way they point; the sides wrap around, a shell that leaves by the top or bottom is lost). ONE tap per sky: it bursts the nearest shell within
  *   touchR; a tap on empty sky does nothing (not even recorded).
  * - A burst grows a ring to its radius over burstMs; every shell the ring reaches bursts
  *   too (chain). Shell types: normal; peony (ring 1.6x); crossette (a + of 4 short arms
@@ -59,7 +59,8 @@ export const ringOf = (index: number, r: Rules): number => specOf(index, r).ring
 /** Burst reach of a kind: ring radius, or arm length for the crossette. */
 export function reachOf(kind: Kind, index: number, r: Rules): number {
   const ring = ringOf(index, r);
-  return kind === 'peony' ? ring * r.peonyMul : kind === 'crossette' ? ring * r.crossetteArm : ring;
+  // crossette arms run across the whole screen
+  return kind === 'peony' ? ring * r.peonyMul : kind === 'crossette' ? Math.max(r.fieldW, r.fieldH) : ring;
 }
 
 /** Draw radius of a shell (peony is bigger). */
@@ -123,7 +124,15 @@ function axis(p0: number, v: number, t: number): number {
   return (p0 * 1000 + v * t) / 1000;
 }
 
-/** A shell whose centre left the field is lost: it can no longer be tapped or lit. */
+/** The x axis wraps: a shell that leaves by one side comes back in on the other. */
+function axisWrap(p0: number, v: number, t: number, w: number): number {
+  const len = w * 1000;
+  let u = (p0 * 1000 + v * t) % len;
+  if (u < 0) u += len;
+  return u / 1000;
+}
+
+/** A shell whose centre left by the top or the bottom is lost: it can no longer be tapped or lit. */
 export function onField(x: number, y: number, r: Rules): boolean {
   return x >= 0 && x <= r.fieldW && y >= 0 && y <= r.fieldH;
 }
@@ -131,7 +140,7 @@ export function onField(x: number, y: number, r: Rules): boolean {
 /** Position of a shell at `skyMs` since the sky started (while it has not burst). */
 export function shellPos(sh: ShellDef, skyMs: number, r: Rules): { x: number; y: number } {
   return {
-    x: axis(sh.x0, sh.vx, skyMs),
+    x: axisWrap(sh.x0, sh.vx, skyMs, r.fieldW),
     y: axis(sh.y0, sh.vy, skyMs),
   };
 }
@@ -225,7 +234,7 @@ export function skyStep(run: SkyRun): void {
   for (let i = 0; i < n; i++) {
     if (run.sh[i]!.state !== 0) continue;
     const d = shells[i]!;
-    run.px[i] = axis(d.x0, d.vx, run.ms);
+    run.px[i] = axisWrap(d.x0, d.vx, run.ms, r.fieldW);
     run.py[i] = axis(d.y0, d.vy, run.ms);
   }
   const count = bs.length;

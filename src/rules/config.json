@@ -1,5 +1,5 @@
 {
-  "rulesVersion": "sf-rules-2",
+  "rulesVersion": "sf-rules-3",
   "tickMs": 40,
 
   "fieldW": 600,
@@ -14,7 +14,6 @@
   "touchR": 90,
   "shellR": 14,
   "peonyMul": 1.6,
-  "crossetteArm": 1.25,
   "crossetteHalf": 20,
   "minSep": 48,
   "speedMin": 4,
@@ -42,5 +41,5 @@
     { "n": 22, "ring": 110 }
   ],
 
-  "_notes": "Sky k (0-based) uses skies[min(k, last)]. ring = normal burst radius in field units; peony = ring x peonyMul; crossette arms = ring x crossetteArm long, 2 x crossetteHalf wide. Times in ms, multiples of tickMs."
+  "_notes": "Sky k (0-based) uses skies[min(k, last)]. ring = normal burst radius in field units; peony = ring x peonyMul; crossette arms cross the whole field, 2 x crossetteHalf wide. Times in ms, multiples of tickMs."
 }

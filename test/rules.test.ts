@@ -79,18 +79,16 @@ test('peony: its ring is 1.6x the normal one', () => {
   assert.equal(withNormal.lit, 1);
 });
 
-test('crossette: bursts as a + of 4 short arms, not a ring', () => {
-  const arm = R * RULES.crossetteArm;
+test('crossette: bursts as a + whose arms cross the whole screen, not a ring', () => {
   const C = shell('crossette', 300, 400);
   // probes are duds: they turn to smoke when an arm touches them and never propagate, so only the + decides
-  const right = shell('dud', 300 + Math.round(arm * 0.8), 400);
-  const up = shell('dud', 300, 400 - Math.round(arm * 0.8));
-  const left = shell('dud', 300 - Math.round(arm * 0.8), 400);
-  const down = shell('dud', 300, 400 + Math.round(arm * 0.8));
-  const diag = shell('dud', 300 + Math.round(arm * 0.5), 400 + Math.round(arm * 0.5)); // inside a ring of radius arm, off the arms
-  const far = shell('dud', 300 + Math.round(arm * 1.4), 400); // beyond the arm tip
-  const run = chainOf([C, right, up, left, down, diag, far], 300, 400);
-  assert.deepEqual(run.sh.map(s => s.state), [1, 2, 2, 2, 2, 0, 0]);
+  const right = shell('dud', RULES.fieldW - 5, 400);
+  const up = shell('dud', 300, 5);
+  const left = shell('dud', 5, 400);
+  const down = shell('dud', 300, RULES.fieldH - 5);
+  const diag = shell('dud', 300 + Math.round(R * 0.5), 400 + Math.round(R * 0.5)); // near, but off the arms
+  const run = chainOf([C, right, up, left, down, diag], 300, 400);
+  assert.deepEqual(run.sh.map(s => s.state), [1, 2, 2, 2, 2, 0]);
   assert.equal(run.lit, 1);
 });
 
@@ -348,19 +346,21 @@ test('golden runs: the reference replays still give their recorded score and che
   }
 });
 
-test('motion: a shell keeps moving the way it points, with no wall bounce', () => {
+test('motion: a shell that leaves by a side comes back in on the other side', () => {
   const S = shell('normal', RULES.fieldW - 40, 300, 20, 0);
-  const p = shellPos(S, 10_000, RULES); // 200 units to the right of its start: past the edge
-  assert.equal(p.x, RULES.fieldW - 40 + 200);
+  const p = shellPos(S, 10_000, RULES); // 200 units to the right: 160 past the right edge
+  assert.equal(p.x, 160);
   assert.equal(p.y, 300);
+  const L = shell('normal', 30, 300, -20, 0);
+  assert.equal(shellPos(L, 5_000, RULES).x, RULES.fieldW - 70);
 });
 
-test('motion: a shell that left the field is lost: it cannot be tapped or lit', () => {
-  const gone = shell('normal', RULES.fieldW - 10, 400, 24, 0); // off the right edge after ~0.4 s
-  const near = shell('normal', RULES.fieldW - 60, 400);
+test('motion: a shell that left by the top (or the bottom) is lost: it cannot be tapped or lit', () => {
+  const gone = shell('normal', 300, 10, 0, -24); // above the top after ~0.4 s
+  const near = shell('normal', 300, 60);
   const run = newSkyRun(sky([gone, near]), RULES, 2000, []);
-  assert.equal(skyTap(run, RULES.fieldW + 38, 400), false, 'tap on the lost shell does nothing');
-  assert.ok(skyTap(run, RULES.fieldW - 60, 400));
+  assert.equal(skyTap(run, 300, -38), false, 'tap on the lost shell does nothing');
+  assert.ok(skyTap(run, 300, 60));
   let guard = 0;
   while (!chainOver(run) && guard++ < 1000) skyStep(run);
   assert.equal(run.lit, 1, 'the ring does not reach a lost shell');

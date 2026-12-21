@@ -7,7 +7,7 @@
  * The simulation runs in 40 ms ticks, but shell positions and ring radii are closed-form in
  * time, so the screen is drawn at the real time between ticks (smooth at any refresh rate).
  */
-import { reachOf, shellPos, shellRadius, type GameState, type Kind, type SimEvent } from '../rules/index.ts';
+import { onField, reachOf, shellPos, shellRadius, type GameState, type Kind, type SimEvent } from '../rules/index.ts';
 import { LAG } from './cues.ts';
 
 export const LOOK = {
@@ -57,6 +57,8 @@ export class Renderer {
   private visible: Leftover[] = [];
   /** real seconds since the current sky appeared (drives the launch from the skyline) */
   private arrive = 99;
+  /** shells of the current sky that already left by the top or bottom (shown falling once) */
+  private lost = new Set<number>();
   private shake = 0;
   private flash = 0;
   /** chain number on screen (grows as the bursts start) and its pop animation */
@@ -137,6 +139,7 @@ export class Renderer {
           // no hard cut: the unlit shells of the last sky dim and sink, the new ones launch up
           this.leftovers = this.visible.map(v => ({ ...v, t: 0 }));
           this.visible = [];
+          this.lost.clear();
           this.arrive = 0;
           for (const kind of ['peony', 'crossette', 'dud'] as const) {
             if (e.n === r.intro[kind] && !this.demo) {
@@ -255,6 +258,10 @@ export class Renderer {
       const d = defs[i]!;
       const p = shellPos(d, skyMs, s.rules);
       const x = p.x * k + ox, y = p.y * k + oy, r = shellRadius(d.kind, s.rules) * k;
+      if (!onField(p.x, p.y, s.rules)) { // left by the top or bottom: it goes dark and falls
+        if (!this.lost.has(i)) { this.lost.add(i); this.leftovers.push({ kind: d.kind, vx: d.vx, vy: d.vy, x, y, r, i, t: 0 }); }
+        continue;
+      }
       this.visible.push({ kind: d.kind, vx: d.vx, vy: d.vy, x, y, r, i, t: 0 });
       // launch from the skyline: a rising spark with a trail, the shell shows when it arrives
       const delay = ((i * 37) % 11) / 11 * RISE_STAGGER;
@@ -292,7 +299,7 @@ export class Renderer {
     // ---- normal pass: duds, smoke, hints, text
     c.globalCompositeOperation = 'source-over';
     for (let i = 0; i < defs.length; i++) {
-      if (defs[i]!.kind !== 'dud' || rt[i]!.state !== 0) continue;
+      if (defs[i]!.kind !== 'dud' || rt[i]!.state !== 0 || this.lost.has(i)) continue;
       if (this.arrive < ((i * 37) % 11) / 11 * RISE_STAGGER + RISE_S) continue; // still rising
       const p = shellPos(defs[i]!, skyMs, s.rules);
       this.drawDud(c, p.x * k + ox, p.y * k + oy, shellRadius('dud', s.rules) * k);

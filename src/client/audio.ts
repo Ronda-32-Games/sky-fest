@@ -35,7 +35,7 @@ const ZZ = {
   click: [1, 0, 1500, 0, 0, .03, 1, 1],
 } as const;
 
-const BPM = 116;
+const BPM = 140;
 const STEP = 60 / BPM / 4;   // one 16th note in seconds
 const SWING = 0.1;           // light shuffle: odd 16ths land a bit late (fraction of a step)
 const LOOKAHEAD = 0.12;      // schedule this far ahead (s)
@@ -43,7 +43,6 @@ const LOOKAHEAD = 0.12;      // schedule this far ahead (s)
 // domain) in D major, 16 bars, one chord per bar (Hz, low octave).
 const D = [146.83, 185, 220], G = [98, 123.47, 146.83], E = [164.81, 207.65, 246.94], A = [110, 138.59, 164.81];
 const CHORDS = [D, D, D, D, G, D, E, A, D, D, D, D, G, D, A, D] as const;
-const ARP = [0, 2, 1, 2, 0, 2, 1, 2] as const;
 // Melody on a celesta, one 8th-note slot per entry (0 = rest).
 const NOTE = { D: 587.33, E: 659.25, Fs: 739.99, G: 783.99, A: 880 } as const;
 const JINGLE = [NOTE.Fs, 0, NOTE.Fs, 0, NOTE.Fs, 0, 0, 0], ALL_THE_WAY = [NOTE.Fs, 0, NOTE.A, 0, NOTE.D, 0, 0, NOTE.E], HOLD = [NOTE.Fs, 0, 0, 0, 0, 0, 0, 0];
@@ -176,12 +175,7 @@ export class Sound {
     const action = sec === 'action', groove = sec === 'groove';
 
     // warm pad: always; opens up in action
-    if (s === 0) for (const f of ch) this.pad(f * 2, t, STEP * 16, action ? 1100 : 600, 0.028);
-    // quiet harmony under the tune: quarter notes, one octave BELOW the melody so it never masks it
-    if (s % 4 === 0) {
-      const n = ARP[(s >> 2) % ARP.length]!;
-      this.bell(ch[n]! * 2, ts, inGame ? 0.02 : 0.016, 0.5);
-    }
+    // no pads or soft synth chords: the carol, sleigh bells, bass and drums only
     // the carol melody leads: a music-box voice, clearly the loudest part, with a quiet octave sparkle
     if (s % 2 === 0) {
       const f = LEAD[bar % LEAD.length]![s >> 1]!;
@@ -274,21 +268,6 @@ export class Sound {
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.001, t); g.gain.exponentialRampToValueAtTime(0.12, t + len);
     src.connect(hp); hp.connect(g); g.connect(this.music); src.start(t); src.stop(t + len);
-  }
-
-  private pad(f: number, t: number, len: number, cutoff = 900, vol = 0.045) {
-    const ctx = this.ctx!;
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = cutoff;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(vol, t + 0.4);
-    g.gain.setValueAtTime(vol, t + len - 0.3);
-    g.gain.linearRampToValueAtTime(0, t + len);
-    lp.connect(g); g.connect(this.music);
-    for (const det of [-9, 9]) {
-      const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = f; o.detune.value = det;
-      o.connect(lp); o.start(t); o.stop(t + len + 0.05);
-    }
   }
 
   private kick(t: number, vol = 0.35) {
