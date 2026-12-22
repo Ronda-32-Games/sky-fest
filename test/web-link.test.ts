@@ -30,3 +30,12 @@ test('the result screen has the Telegram button, hidden until a browser game end
   assert.match(tag, /target="_blank"/);
   assert.match(tag, /Beat your friends in Telegram/);
 });
+
+test('the menu has its own way into Telegram for the Daily, hidden inside Telegram', () => {
+  const html = readFileSync(new URL('../src/client/index.html', import.meta.url), 'utf8');
+  const tag = html.match(/<a[^>]*id="m-telegram"[^>]*>[^<]*<\/a>/)?.[0];
+  assert.ok(tag, 'm-telegram exists');
+  assert.match(tag, /\bhidden\b/);
+  assert.match(tag, /target="_blank"/);
+  assert.match(tag, /Play the Daily in Telegram/);
+});

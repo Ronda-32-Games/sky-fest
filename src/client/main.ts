@@ -283,12 +283,19 @@ $('r-channel').onclick = (e) => {
   const w = tg();
   if (w?.openTelegramLink) w.openTelegramLink(CHANNEL_URL); else open(CHANNEL_URL, '_blank');
 };
-// ---- browser version: one way out of the result, into Telegram --------------
+// ---- browser version: the menu and the result lead into Telegram ------------
 if (!tg()?.initData) {
   const a = $<HTMLAnchorElement>('r-telegram');
   a.href = webLink(location.search);
   a.hidden = false;
   $('r-channel').hidden = true;
+  // the Daily only runs in Telegram: this link and the Daily button both open it there
+  if (!mode.noRecord) {
+    const m = $<HTMLAnchorElement>('m-telegram');
+    m.href = a.href;
+    m.hidden = false;
+    $('b-daily').onclick = () => m.click();
+  }
 }
 // ---- sound --------------------------------------------------------------
 // Browsers only start audio after a tap: unlock on the first one, then music starts.
