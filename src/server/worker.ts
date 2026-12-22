@@ -20,7 +20,7 @@
  * queda cerrada en D1), no menos tiempo real que el de la partida, token de 70 min como mucho
  * (una partida dura 60 s más lo que tarde la última cadena, src/rules/config.json).
  */
-import { compareResults, RULES, RULES_VERSION, type Result, validate } from '../rules/index.ts';
+import { compareResults, makeSky, parTimes, RULES, RULES_VERSION, type Result, solveSky, validate } from '../rules/index.ts';
 import { alertRecipients, type BotCall, botCall, cardMessage, sendAlerts } from './bot.ts';
 import { boards } from './boards.ts';
 import type { D1, D1Stmt } from './d1.ts';
@@ -59,6 +59,10 @@ export const DAILY_ATTEMPTS = 3;
 export const PRACTICE_MAX_PER_DAY = 200;
 const MAX_BODY = 32 * 1024;
 const DAY_MS = 86400000;
+/** Daily skies whose par the cron stores ahead (a round rarely reaches 25; beyond this the solver runs live). */
+export const PAR_SKIES = 40;
+/** Solver times tried per cron run (a third of a sky: a few ms of CPU at worst). */
+export const PAR_CHUNK = 5;
 /** Tablas con datos de una persona. Si se agrega una con user_id y no está acá, falla una prueba. */
 export const USER_TABLES = ['runs', 'daily_best', 'activity', 'events', 'friends', 'group_members'] as const;
 /** Lo que el juego puede avisar y el máximo por pedido (manda cada 60 s como mucho). */
@@ -222,7 +226,7 @@ async function finishDaily(env: Env, u: TgUser, body: Record<string, unknown>, n
 
   const claim = body.claim as { score: number; perfects: number; checksum?: number } | undefined;
   if (!claim || typeof claim.score !== 'number' || typeof claim.perfects !== 'number') return reject(400, 'bad_claim');
-  const out = validate({ seed: t.seed, taps: body.taps }, claim, RULES);
+  const out = validate({ seed: t.seed, taps: body.taps }, claim, RULES, await loadPars(env, t.day));
   if (!out.ok) return reject(422, out.reason, out.result);
   const minMs = out.result.ms - DURATION_SLACK_MS;
   if (now - t.iat < minMs) return reject(422, 'too_fast', out.result);
@@ -255,30 +259,22 @@ async function practice(env: Env, u: TgUser, body: Record<string, unknown>, now:
   const day = utcDay(now);
   const count = Number(await env.DB.prepare(`SELECT COUNT(*) AS n FROM runs WHERE user_id = ?1 AND day = ?2 AND mode = 'practice'`).bind(u.id, day).first('n') ?? 0);
   if (count >= PRACTICE_MAX_PER_DAY) return { ok: true, saved: false };
-  const claim = body.claim as { score: number; perfects: number; checksum?: number } | undefined;
-  const out = validate({ seed: body.seed, taps: body.taps }, claim, RULES);
+  // Practice has no ranking, so it is NOT replayed (the solver would blow the Free plan CPU limit):
+  // the claimed score is kept for the stats only, marked clean = 0.
+  const claim = body.claim as { score?: unknown; perfects?: unknown } | undefined;
+  const int = (v: unknown, max: number) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max ? v : null);
+  const score = int(claim?.score, 100000), perfects = int(claim?.perfects, 1000);
+  const seed = int(body.seed, 0xffffffff);
+  if (score === null || perfects === null || seed === null) return { ok: true, saved: false, clean: false };
   const wall = Math.max(0, Math.min(3600_000, Math.floor(Number(body.wallMs) || 0)));
-  const id = crypto.randomUUID();
-  const seed = typeof body.seed === 'number' && Number.isInteger(body.seed) ? (body.seed >>> 0) : 0;
-  const stmts: D1Stmt[] = [];
-  if (out.ok || out.result) {
-    const r = out.ok ? out.result : out.result!;
-    stmts.push(env.DB.prepare(
-      `INSERT INTO runs (id, user_id, mode, day, seed, rules, started_at, status, reason, clean, wall_ms, updated_at,
-         score, perfects, taps, lit, skies, cause, duration_ms)
-       VALUES (?1, ?2, 'practice', ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
-    ).bind(id, u.id, ...runColumns(r), day, seed, RULES_VERSION, now - wall, out.ok ? 'done' : 'rejected',
-      out.ok ? null : out.reason, out.ok ? 1 : 0, wall, now));
-  } else {
-    stmts.push(env.DB.prepare(
-      `INSERT INTO runs (id, user_id, mode, day, seed, rules, started_at, status, reason, wall_ms, updated_at)
-       VALUES (?1, ?2, 'practice', ?3, ?4, ?5, ?6, 'rejected', ?7, ?8, ?9)`,
-    ).bind(id, u.id, day, seed, RULES_VERSION, now - wall, out.reason, wall, now));
-  }
+  const taps = Array.isArray(body.taps) ? Math.min(body.taps.length, RULES.maxTaps) : 0;
   await upsertUser(env, u, now);
   await markActive(env, u.id, now);
-  await env.DB.batch(stmts);
-  return { ok: true, saved: true, clean: out.ok };
+  await env.DB.prepare(
+    `INSERT INTO runs (id, user_id, mode, day, seed, rules, started_at, status, clean, wall_ms, updated_at, score, perfects, taps, cause)
+     VALUES (?1, ?2, 'practice', ?3, ?4, ?5, ?6, 'done', 0, ?7, ?8, ?9, ?10, ?11, 'time')`,
+  ).bind(crypto.randomUUID(), u.id, day, seed, RULES_VERSION, now - wall, wall, now, score, perfects, taps).run();
+  return { ok: true, saved: true, clean: false };
 }
 
 async function report(env: Env, u: TgUser, body: Record<string, unknown>, now: number) {
@@ -310,6 +306,43 @@ async function deleteMe(env: Env, uid: number) {
 }
 
 /** Plazos de DEC-064: partidas 30 días; actividad, eventos y mejores 12 meses; jugador sin entrar 12 meses, todo. */
+/** Stored pars of a Daily, by sky (gaps stay undefined: the solver covers them). */
+async function loadPars(env: Env, day: string): Promise<number[]> {
+  const rows = (await env.DB.prepare(`SELECT sky, par FROM daily_par WHERE day = ?1 AND next >= ?2`)
+    .bind(day, parTimes(RULES).length).all<{ sky: number; par: number }>()).results;
+  const pars: number[] = [];
+  for (const r of rows) pars[Number(r.sky)] = Number(r.par);
+  return pars;
+}
+
+/**
+ * Per-minute cron: works on the first unfinished Daily sky (today first, then tomorrow), trying the
+ * next PAR_CHUNK solver times and keeping the best. A slice costs a few ms of CPU, under the Free plan limit.
+ */
+export async function fillPars(env: Env, now: number): Promise<{ day: string; sky: number; done: boolean } | null> {
+  const times = parTimes(RULES);
+  for (const day of [utcDay(now), utcDay(now + DAY_MS)]) {
+    const rows = (await env.DB.prepare(`SELECT sky, par, next FROM daily_par WHERE day = ?1`).bind(day)
+      .all<{ sky: number; par: number; next: number }>()).results;
+    const bySky = new Map(rows.map(r => [Number(r.sky), r]));
+    let sky = 0;
+    while (sky < PAR_SKIES && (bySky.get(sky)?.next ?? 0) >= times.length) sky++;
+    if (sky >= PAR_SKIES) continue;
+    const row = bySky.get(sky), from = Number(row?.next ?? 0), to = Math.min(times.length, from + PAR_CHUNK);
+    const seed = await dailySeed(day, env.DAILY_SECRET);
+    const best = Math.max(Number(row?.par ?? 0), solveSky(makeSky(seed, sky, RULES), RULES, times.slice(from, to)).par);
+    await env.DB.prepare(
+      `INSERT INTO daily_par (day, sky, par, next) VALUES (?1, ?2, ?3, ?4)
+       ON CONFLICT(day, sky) DO UPDATE SET par = ?3, next = ?4`,
+    ).bind(day, sky, best, to).run();
+    return { day, sky, done: to >= times.length };
+  }
+  return null;
+}
+
+/** The daily purge cron (wrangler.toml); every other cron run fills pars. */
+export const PURGE_CRON = '17 6 * * *';
+
 export async function purge(env: Env, now: number) {
   const d30 = utcDay(now - 30 * DAY_MS), y1 = utcDay(now - 365 * DAY_MS), y1ms = now - 365 * DAY_MS;
   const gone = (await env.DB.prepare(`SELECT id FROM users WHERE last_seen < ?1`).bind(y1ms).all<{ id: number }>()).results;
@@ -318,6 +351,7 @@ export async function purge(env: Env, now: number) {
     env.DB.prepare(`DELETE FROM activity WHERE day < ?1`).bind(y1),
     env.DB.prepare(`DELETE FROM events WHERE day < ?1`).bind(y1),
     env.DB.prepare(`DELETE FROM daily_best WHERE day < ?1`).bind(y1),
+    env.DB.prepare(`DELETE FROM daily_par WHERE day < ?1`).bind(utcDay(now - 2 * DAY_MS)),
   ]);
   for (const g of gone) await deleteMe(env, g.id);
   return { users: gone.length };
@@ -443,7 +477,9 @@ export default {
   fetch(req: Request, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
     return handle(req, env, { now: () => Date.now(), defer: p => ctx.waitUntil(p) });
   },
-  async scheduled(_ev: unknown, env: Env): Promise<void> {
-    await purge(env, Date.now());
+  async scheduled(ev: { cron?: string }, env: Env): Promise<void> {
+    const now = Date.now();
+    if (ev?.cron === PURGE_CRON) await purge(env, now);
+    else await fillPars(env, now);
   },
 };

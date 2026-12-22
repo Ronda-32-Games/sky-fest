@@ -280,10 +280,15 @@ export function lightsFor(def: SkyDef, rules: Rules, ms: number, x: number, y: n
  * Par = the best a tap can do: for every shell at sampled times (every parStepMs over the first
  * parWindowMs of the sky) simulate the tap and keep the max lit. The first best wins (time, then shell).
  */
-export function solveSky(def: SkyDef, rules: Rules, times?: readonly number[]): ParInfo {
+/** The sky times (ms) the solver tries. */
+export function parTimes(rules: Rules): number[] {
   const ts: number[] = [];
-  if (times) ts.push(...times);
-  else for (let t = 0; t < rules.parWindowMs; t += rules.parStepMs) ts.push(t);
+  for (let t = 0; t < rules.parWindowMs; t += rules.parStepMs) ts.push(t);
+  return ts;
+}
+
+export function solveSky(def: SkyDef, rules: Rules, times?: readonly number[]): ParInfo {
+  const ts = times ? [...times] : parTimes(rules);
   const best: ParInfo = { par: 0, ms: 0, x: 0, y: 0, shell: -1 };
   for (const t of ts) {
     for (let i = 0; i < def.shells.length; i++) {
@@ -314,6 +319,8 @@ export interface GameState {
   phase: Phase;
   gapLeft: number;
   parInfo: ParInfo | null;
+  /** pars stored by the server per sky (Daily); a sky without one uses the solver */
+  pars: readonly number[] | null;
   score: number;
   perfects: number;
   /** shells lit in the whole round */
@@ -348,12 +355,12 @@ function startSky(s: GameState) {
   emit(s, { type: 'sky', n: s.skyNo + 1, shells: def.shells.length });
 }
 
-export function newGame(seed: number, rules: Rules, withEvents = false): GameState {
+export function newGame(seed: number, rules: Rules, withEvents = false, pars: readonly number[] | null = null): GameState {
   const events: SimEvent[] | null = withEvents ? [] : null;
   const def = makeSky(seed >>> 0, 0, rules);
   const s: GameState = {
     rules, seed: seed >>> 0, ms: 0, skyNo: 0, sky: newSkyRun(def, rules, 0, events), phase: 'aim', gapLeft: 0,
-    parInfo: null, score: 0, perfects: 0, lit: 0, skies: 0, bestChain: 0, taps: 0, ended: false,
+    parInfo: null, pars, score: 0, perfects: 0, lit: 0, skies: 0, bestChain: 0, taps: 0, ended: false,
     checksum: hashInt(0x811c9dc5, seed >>> 0), events,
   };
   emit(s, { type: 'sky', n: 1, shells: def.shells.length });
@@ -362,6 +369,8 @@ export function newGame(seed: number, rules: Rules, withEvents = false): GameSta
 
 /** Par of the current sky (cached; the HUD asks at the start of each sky). */
 export function getPar(s: GameState): ParInfo {
+  const stored = s.pars?.[s.skyNo];
+  if (stored !== undefined) s.parInfo ??= { par: stored, ms: 0, x: 0, y: 0, shell: -1 };
   s.parInfo ??= solveSky(s.sky.def, s.rules);
   return s.parInfo;
 }

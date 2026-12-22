@@ -59,10 +59,12 @@ async function overview(env: Env, q: Query): Promise<Row[]> {
   for (const r of await all<{ day: string; n: number }>(env, `SELECT day, COUNT(*) AS n FROM activity WHERE day BETWEEN ?1 AND ?2 GROUP BY day`, from, to)) row(r.day).players = r.n;
   for (const r of await all<{ day: string; n: number }>(env, `SELECT d0 AS day, COUNT(*) AS n FROM (SELECT user_id, MIN(day) AS d0 FROM activity GROUP BY user_id) WHERE d0 BETWEEN ?1 AND ?2 GROUP BY d0`, from, to)) row(r.day).new_players = r.n;
   for (const r of await all<{ day: string; mode: string; n: number; avg: number; best: number }>(env,
-    `SELECT day, mode, COUNT(*) AS n, AVG(score) AS avg, MAX(score) AS best FROM runs WHERE status = 'done' AND clean = 1 AND day BETWEEN ?1 AND ?2 GROUP BY day, mode`, from, to)) {
+    // games count every finished run; best and average use only the server-replayed (clean) ones,
+    // since Practice is stored unreplayed (clean = 0) to save CPU
+    `SELECT day, mode, COUNT(*) AS n, MAX(CASE WHEN clean = 1 THEN score END) AS best FROM runs WHERE status = 'done' AND day BETWEEN ?1 AND ?2 GROUP BY day, mode`, from, to)) {
     const d = row(r.day);
     if (r.mode === 'daily') d.daily_games = r.n; else d.practice_games = r.n;
-    d.best_score = Math.max(Number(d.best_score), r.best);
+    if (r.best !== null) d.best_score = Math.max(Number(d.best_score), r.best);
   }
   for (const r of await all<{ day: string; avg: number }>(env, `SELECT day, AVG(score) AS avg FROM runs WHERE status = 'done' AND clean = 1 AND day BETWEEN ?1 AND ?2 GROUP BY day`, from, to)) row(r.day).avg_score = r1(r.avg);
   for (const r of await all<{ day: string; n: number }>(env, `SELECT day, SUM(n) AS n FROM events WHERE event = 'app_seconds' AND day BETWEEN ?1 AND ?2 GROUP BY day`, from, to)) row(r.day).app_minutes = Math.round(r.n / 6) / 10;

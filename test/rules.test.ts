@@ -376,3 +376,26 @@ test('motion: when every shell that can burn has left the field, the next sky co
   assert.equal(s.score, 0);
   assert.equal(s.skies, 0, 'a lost sky is not a played sky');
 });
+
+test('par table: a replay given stored pars uses them instead of the solver', () => {
+  const g = newGame(32, RULES);
+  const taps: Tap[] = [];
+  // play every sky by tapping the solver's best shell as soon as the sky starts
+  while (!g.ended) {
+    if (g.phase === 'aim' && g.sky.ms === 0) {
+      const p = solveSky(g.sky.def, RULES, [0]);
+      if (p.shell >= 0 && tap(g, p.x, p.y)) taps.push([g.ms, p.x, p.y]);
+    }
+    step(g);
+  }
+  const own = replay({ seed: 32, taps });
+  const ones = replay({ seed: 32, taps }, RULES, new Array(60).fill(1));
+  assert.ok(own.ok && ones.ok);
+  // with par 1 every sky that lit something is perfect
+  assert.equal(ones.result.perfects, ones.result.skies);
+  assert.ok(own.result.perfects < own.result.skies, 'the real pars are harder than 1');
+  // a sky without a stored par falls back to the solver
+  const sparse = replay({ seed: 32, taps }, RULES, []);
+  assert.ok(sparse.ok);
+  assert.equal(sparse.result.score, own.result.score);
+});

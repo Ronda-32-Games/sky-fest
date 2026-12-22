@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DAILY_ATTEMPTS, handle, purge, USER_TABLES, type Env } from '../src/server/worker.ts';
+import { DAILY_ATTEMPTS, fillPars, handle, PAR_CHUNK, PAR_SKIES, purge, USER_TABLES, type Env } from '../src/server/worker.ts';
 import { signInitDataForTest } from '../src/server/telegram.ts';
-import { replay } from '../src/rules/index.ts';
+import { makeSky, parTimes, replay, RULES, solveSky } from '../src/rules/index.ts';
+import { dailySeed } from '../src/server/token.ts';
 import { playBot } from '../tools/bot.ts';
 import { makeD1 } from './d1.ts';
 
@@ -139,22 +140,48 @@ test('sesión: cuenta el día activo una vez, con la fuente del link', async () 
   void call;
 });
 
-test('Practice: se guarda rehecha; un puntaje inventado queda marcado', async () => {
+test('Practice: se guarda sin rehacer (no tiene ranking, ahorra CPU); basura no se guarda', async () => {
   const env = makeEnv(), { call } = mk(env);
-  const seed = 4242;
-  const taps = playBot(seed, { skill: 0.6, delay: 20, rngSeed: 4 });
-  const r = replay({ seed, taps });
-  assert.ok(r.ok);
-  const ok = await call('/api/practice', { seed, taps, claim: { score: r.result.score, perfects: r.result.perfects }, wallMs: 61000 }, T0);
-  assert.deepEqual(ok.data, { ok: true, saved: true, clean: true });
-  const bad = await call('/api/practice', { seed, taps, claim: { score: 999999, perfects: r.result.perfects }, wallMs: 61000 }, T0);
-  assert.equal(bad.data.clean, false);
-  const rows = env.DB.raw.prepare(`SELECT status, clean, reason, score FROM runs ORDER BY clean DESC`).all() as any[];
-  assert.equal(rows[0].clean, 1);
-  assert.equal(rows[0].score, r.result.score);
-  assert.equal(rows[1].reason, 'claim_mismatch');
+  const ok = await call('/api/practice', { seed: 4242, taps: [[1000, 10, 10]], claim: { score: 120, perfects: 3 }, wallMs: 61000 }, T0);
+  assert.deepEqual(ok.data, { ok: true, saved: true, clean: false });
+  const rows = env.DB.raw.prepare(`SELECT status, clean, score, perfects FROM runs`).all() as any[];
+  assert.deepEqual(rows.map(r => ({ ...r })), [{ status: 'done', clean: 0, score: 120, perfects: 3 }]);
   const junk = await call('/api/practice', { seed: 'x', taps: 'y' }, T0);
   assert.equal(junk.data.clean, false);
+  assert.equal(junk.data.saved, false);
+});
+
+test('pars del Daily: el cron calcula de a pedazos, hoy primero y después mañana, igual que el solver', async () => {
+  const env = makeEnv();
+  const runsPerSky = Math.ceil(parTimes(RULES).length / PAR_CHUNK);
+  const done = (day: string) => Number((env.DB.raw.prepare(`SELECT COUNT(*) AS n FROM daily_par WHERE day = ? AND next >= ?`).get(day, parTimes(RULES).length) as any).n);
+  await fillPars(env, T0);
+  assert.equal(done('2026-11-01'), runsPerSky === 1 ? 1 : 0, 'one run does a slice of a sky');
+  for (let i = 1; i < runsPerSky; i++) await fillPars(env, T0);
+  assert.equal(done('2026-11-01'), 1);
+  const seed = await dailySeed('2026-11-01', 'daily-secret-test');
+  const row = env.DB.raw.prepare(`SELECT par FROM daily_par WHERE day = '2026-11-01' AND sky = 0`).get() as any;
+  assert.equal(row.par, solveSky(makeSky(seed, 0, RULES), RULES).par, 'the sliced par equals the full solver par');
+  for (let i = runsPerSky; i < runsPerSky * PAR_SKIES; i++) await fillPars(env, T0);
+  assert.equal(done('2026-11-01'), PAR_SKIES);
+  assert.equal(done('2026-11-02'), 0);
+  for (let i = 0; i < runsPerSky; i++) await fillPars(env, T0);
+  assert.equal(done('2026-11-02'), 1);
+});
+
+test('pars del Daily: la partida se valida con los pars guardados', async () => {
+  const env = makeEnv(), { call } = mk(env);
+  for (let i = 0; i < PAR_SKIES; i++) env.DB.raw.prepare(`INSERT INTO daily_par (day, sky, par, next) VALUES ('2026-11-01', ?, 1, 999)`).run(i);
+  const s = await call('/api/start', { mode: 'daily' }, T0, 10);
+  const taps = playBot(s.data.seed, { skill: 0.7, delay: 20, rngSeed: 9 });
+  const withStored = replay({ seed: s.data.seed, taps }, undefined, new Array(PAR_SKIES).fill(1));
+  const withSolver = replay({ seed: s.data.seed, taps });
+  assert.ok(withStored.ok && withSolver.ok);
+  assert.notEqual(withStored.result.perfects, withSolver.result.perfects, 'the stored pars change the result');
+  const end = T0 + withStored.result.ms + 800;
+  const f = await call('/api/finish', { token: s.data.token, taps, claim: { score: withStored.result.score, perfects: withStored.result.perfects } }, end, 10);
+  assert.equal(f.status, 200, JSON.stringify(f.data));
+  assert.equal(f.data.result.perfects, withStored.result.perfects);
 });
 
 test('eventos que avisa el juego, con tope; apagados no guardan nada', async () => {

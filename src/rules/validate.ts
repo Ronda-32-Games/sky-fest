@@ -51,8 +51,9 @@ export function checkShape(input: unknown, rules: Rules = RULES): ValidateFail |
 }
 
 /** Replays the run. A tap without effect invalidates it: the client only sends effective taps. */
-export function replay(input: RunInput, rules: Rules = RULES): ValidateOutcome {
-  const s = newGame(input.seed, rules, false);
+/** `pars`: par per sky stored by the server (Daily), so the solver does not run again; a gap falls back to it. */
+export function replay(input: RunInput, rules: Rules = RULES, pars: readonly number[] | null = null): ValidateOutcome {
+  const s = newGame(input.seed, rules, false, pars);
   const taps = input.taps;
   let i = 0;
   while (!s.ended) {
@@ -67,10 +68,10 @@ export function replay(input: RunInput, rules: Rules = RULES): ValidateOutcome {
   return { ok: true, result: resultOf(s), checksumMatch: null };
 }
 
-export function validate(input: unknown, claim?: Claim, rules: Rules = RULES): ValidateOutcome {
+export function validate(input: unknown, claim?: Claim, rules: Rules = RULES, pars: readonly number[] | null = null): ValidateOutcome {
   const bad = checkShape(input, rules);
   if (bad) return { ok: false, reason: bad };
-  const out = replay(input as RunInput, rules);
+  const out = replay(input as RunInput, rules, pars);
   if (!out.ok || !claim) return out;
   const r = out.result;
   if (r.score !== claim.score || r.perfects !== claim.perfects) {

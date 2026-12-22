@@ -22,6 +22,6 @@ database_name = "sky-fest"
 database_id = "__D1_ID__"
 migrations_dir = "migrations"
 
-# Purga diaria con los plazos de DEC-064 (06:17 UTC).
+# Daily purge (DEC-064, 06:17 UTC) and, every minute, one Daily sky par stored ahead (fillPars).
 [triggers]
-crons = ["17 6 * * *"]
+crons = ["17 6 * * *", "* * * * *"]
