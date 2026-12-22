@@ -4,6 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Sky Fest</title>
+<meta name="description" content="One tap lights up the whole sky. 60 seconds, free, no download.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Sky Fest · 60-second fireworks">
+<meta property="og:description" content="One tap lights up the whole sky. 60 seconds, free, no download.">
+<meta property="og:image" content="https://ronda-32-games.github.io/sky-fest/share-card.jpg">
+<meta property="og:image:width" content="640">
+<meta property="og:image:height" content="360">
+<meta property="og:url" content="https://ronda-32-games.github.io/sky-fest/">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#1A0F2E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -66,6 +75,7 @@ button.tab.on{background:var(--gold);color:var(--bg);border-color:var(--gold)}
 .stats b{display:block;font-family:var(--title);font-weight:400;font-size:28px;line-height:1.05;color:var(--ink)}
 .stats span{font-size:14px;font-weight:700}
 .stats .good b{color:var(--pink)}
+@media (max-height:600px){#result{gap:8px;padding:12px}#result a.btn{margin-top:0}}
 #tut{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(env(safe-area-inset-top,0px) + 12px) 16px calc(env(safe-area-inset-bottom,0px) + 4vh);text-align:center;pointer-events:none}
 #tut #tut-go{pointer-events:auto}
 #tut .tag{font-family:var(--title);font-size:28px;letter-spacing:.04em;color:var(--gold);text-shadow:0 0 16px rgba(255,182,39,.5);margin-bottom:6px}
@@ -109,7 +119,8 @@ button.tab.on{background:var(--gold);color:var(--bg);border-color:var(--gold)}
   <div class="big" id="r-score"></div>
   <div id="r-line" class="stats"></div>
   <p id="r-best"></p>
-  <div class="row"><button id="b-again" type="button">Play again</button><button id="b-challenge" type="button" hidden>Challenge friends</button><button id="b-menu" type="button" class="alt">Menu</button></div>
+  <div class="row"><button id="b-again" type="button">Play again</button><button id="b-challenge" type="button" hidden>Challenge friends</button><button id="b-share" type="button" hidden>Share score</button><button id="b-menu" type="button" class="alt">Menu</button></div>
+  <p id="r-shared" role="status" hidden></p>
   <a id="r-telegram" class="btn" href="https://t.me/ronda32games_bot/skyfest" target="_blank" rel="noopener" hidden>Beat your friends in Telegram</a>
   <a id="r-story" href="#" hidden>Share to story</a>
   <a id="r-channel" href="https://t.me/ronda32g">Join our channel: daily challenge &amp; top scores</a>

@@ -7,7 +7,7 @@ import { compareResults, getPar, newGame, RULES, resultOf, secondsLeft, step, ta
 import { haptic, initTelegram, readTestMode, storage, tg } from './env.ts';
 import { dailyAvailable, type DailyState, finishDaily, startDaily } from './api.ts';
 import { makeTracker } from './track.ts';
-import { webLink } from './challenge.ts';
+import { shareScore, webLink, webShareText } from './challenge.ts';
 import { makeSocial } from './social.ts';
 import { Renderer } from './render.ts';
 import { runSelftest } from './selftest.ts';
@@ -193,15 +193,20 @@ async function refreshDaily() {
   setDaily(null);
 }
 
+/** the round on the result screen, for "Share score" */
+let lastResult: Result | null = null;
+
 async function finish() {
   phase = 'result';
   sound.setMode('menu');
   const r = resultOf(s);
   show('result');
-  const again = $<HTMLButtonElement>('b-again'), menu = $<HTMLButtonElement>('b-menu');
+  const again = $<HTMLButtonElement>('b-again'), menu = $<HTMLButtonElement>('b-menu'), share = $<HTMLButtonElement>('b-share');
   // the result is protected for 0.8 s so a late tap cannot close it
-  again.disabled = menu.disabled = true;
-  setTimeout(() => { again.disabled = menu.disabled = false; }, 800);
+  again.disabled = menu.disabled = share.disabled = true;
+  setTimeout(() => { again.disabled = menu.disabled = share.disabled = false; }, 800);
+  lastResult = r;
+  $('r-shared').hidden = true;
 
   $('r-score').textContent = `${r.score} points`;
   const stat = (n: number, one: string, many: string, good = false) => {
@@ -283,6 +288,30 @@ $('r-channel').onclick = (e) => {
   const w = tg();
   if (w?.openTelegramLink) w.openTelegramLink(CHANNEL_URL); else open(CHANNEL_URL, '_blank');
 };
+// ---- browser version: share the score in any chat ---------------------------
+async function copyText(text: string) {
+  try { await navigator.clipboard.writeText(text); return; } catch { /* in-app browsers may block it */ }
+  const t = document.createElement('textarea');
+  t.value = text; t.readOnly = true;
+  t.style.cssText = 'position:fixed;top:0;opacity:0;user-select:text;-webkit-user-select:text';
+  document.body.append(t);
+  t.select(); t.setSelectionRange(0, text.length);
+  const ok = document.execCommand('copy');
+  t.remove();
+  if (!ok) throw new Error('copy');
+}
+async function shareLast() {
+  if (!lastResult) return;
+  // phones get the share sheet; on a computer, copying is quicker
+  const sheet = typeof navigator.share === 'function' && matchMedia('(pointer: coarse)').matches;
+  const out = await shareScore(webShareText(lastResult), {
+    share: sheet ? text => navigator.share({ text }) : undefined,
+    copy: copyText,
+  });
+  const note = out === 'copied' ? 'Copied! Paste it in any chat.' : out === 'failed' ? 'Could not copy. Take a screenshot!' : '';
+  $('r-shared').textContent = note;
+  $('r-shared').hidden = !note;
+}
 // ---- browser version: the menu and the result lead into Telegram ------------
 if (!tg()?.initData) {
   const a = $<HTMLAnchorElement>('r-telegram');
@@ -295,6 +324,8 @@ if (!tg()?.initData) {
     m.href = a.href;
     m.hidden = false;
     $('b-daily').onclick = () => m.click();
+    $('b-share').hidden = false;
+    $('b-share').onclick = () => { void shareLast(); };
   }
 }
 // ---- sound --------------------------------------------------------------

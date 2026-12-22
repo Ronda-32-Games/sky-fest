@@ -31,6 +31,24 @@ export function webLink(search: string): string {
   return `${GAME_LINK}?startapp=web${from ? `-${from}` : ''}`;
 }
 
+/** What a browser player pastes in any chat: score, round and a link to the game. */
+export function webShareText(r: { score: number; perfects: number; bestChain: number }): string {
+  const n = (v: number, one: string) => `${v} ${one}${v === 1 ? '' : 's'}`;
+  const perfects = r.perfects > 0 ? `${n(r.perfects, 'perfect')} · ` : '';
+  return `🎆 Sky Fest · ${n(r.score, 'point')}\n✨ ${perfects}best chain ×${r.bestChain}\nCan you beat it?\n${PAGES}?from=share`;
+}
+
+export interface ShareWays { share?: (text: string) => Promise<void>; copy: (text: string) => Promise<void> }
+
+/** Share sheet first; copies the text when there is none or it fails. Closing the sheet is not an error. */
+export async function shareScore(text: string, ways: ShareWays): Promise<'shared' | 'cancelled' | 'copied' | 'failed'> {
+  if (ways.share) {
+    try { await ways.share(text); return 'shared'; }
+    catch (e) { if ((e as Error)?.name === 'AbortError') return 'cancelled'; }
+  }
+  try { await ways.copy(text); return 'copied'; } catch { return 'failed'; }
+}
+
 /** "🎆 Sky Fest #N · 84 pts · 3 perfect", the line every share starts with. */
 export function resultLine(score: number, perfects: number, day: string): string {
   return `🎆 Sky Fest #${dailyNumber(day)} · ${score} pts · ${perfects} perfect`;

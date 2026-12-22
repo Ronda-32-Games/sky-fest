@@ -72,7 +72,7 @@ Cloudflare Worker `sky-fest-api` + D1 `sky-fest` (`src/server`, `migrations/`). 
 | `POST /api/me/delete` | borra todo lo de quien pide |
 | `GET /api/stats/<informe>.csv\|.json` | informes sin nombres, con `Authorization: Bearer STATS_TOKEN` |
 
-Versión web: fuera de Telegram, el resultado muestra **Beat your friends in Telegram**. Para saber de qué canal viene cada jugador, compartir la página con `?from=<canal>` (por ejemplo `?from=itch`): llega a `sources` como `web-itch`. Solo se cuentan los que pasan a Telegram; las partidas en el navegador no se registran.
+Versión web: fuera de Telegram, el menú muestra **Play the Daily in Telegram** (el botón Daily también lo abre) y el resultado, **Beat your friends in Telegram** y **Share score**. Share score abre el menú de compartir del celular o copia el texto, con un link que llega como `web-share`. Para saber de qué canal viene cada jugador, compartir la página con `?from=<canal>` (por ejemplo `?from=itch`): llega a `sources` como `web-itch`. Solo se cuentan los que pasan a Telegram; las partidas en el navegador no se registran.
 
 Informes: `overview`, `retention`, `funnel`, `scores` (partidas por tramo de 50 puntos), `design` (puntaje, cielos perfectos, cohetes encendidos, cielos jugados, duración), `sources`, `runs`, `players`. Tablero: `stats.html`. Privacidad: `privacy.html`.
 
