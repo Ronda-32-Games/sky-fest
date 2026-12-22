@@ -30,6 +30,8 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family
 .hint b{color:var(--pink)}
 .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
 button{font-family:var(--sans);font-size:17px;font-weight:800;letter-spacing:.05em;background:var(--gold);color:var(--bg);border:0;border-radius:999px;padding:13px 30px;cursor:pointer;min-width:132px;box-shadow:0 0 0 0 rgba(255,182,39,0),0 4px 0 #B8800F;transition:box-shadow .15s,transform .1s}
+a.btn{display:inline-block;margin-top:6px;font-size:17px;font-weight:800;letter-spacing:.03em;background:var(--pink);color:var(--bg);border-radius:999px;padding:13px 26px;text-decoration:none}
+a.btn:active{transform:translateY(3px)}
 button:active{transform:translateY(3px);box-shadow:0 0 24px 5px rgba(255,182,39,.75),0 1px 0 #B8800F}
 button.alt{background:rgba(42,27,71,.9);color:var(--ink);border:2px solid var(--gold);padding:11px 28px;box-shadow:0 4px 0 rgba(0,0,0,.35)}
 button.alt:active{box-shadow:0 0 22px 4px rgba(255,182,39,.55),0 1px 0 rgba(0,0,0,.35)}
@@ -107,6 +109,7 @@ button.tab.on{background:var(--gold);color:var(--bg);border-color:var(--gold)}
   <div id="r-line" class="stats"></div>
   <p id="r-best"></p>
   <div class="row"><button id="b-again" type="button">Play again</button><button id="b-challenge" type="button" hidden>Challenge friends</button><button id="b-menu" type="button" class="alt">Menu</button></div>
+  <a id="r-telegram" class="btn" href="https://t.me/ronda32games_bot/skyfest" target="_blank" rel="noopener" hidden>Beat your friends in Telegram</a>
   <a id="r-story" href="#" hidden>Share to story</a>
   <a id="r-channel" href="https://t.me/ronda32g">Join our channel: daily challenge &amp; top scores</a>
   <div id="r-board" class="board" hidden><div class="tabs"><button type="button" class="tab" data-t="group" hidden>Group</button><button type="button" class="tab" data-t="friends">Friends</button><button type="button" class="tab" data-t="world">World</button></div><div class="lines"></div></div>

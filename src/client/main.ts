@@ -7,6 +7,7 @@ import { compareResults, getPar, newGame, RULES, resultOf, secondsLeft, step, ta
 import { haptic, initTelegram, readTestMode, storage, tg } from './env.ts';
 import { dailyAvailable, type DailyState, finishDaily, startDaily } from './api.ts';
 import { makeTracker } from './track.ts';
+import { webLink } from './challenge.ts';
 import { makeSocial } from './social.ts';
 import { Renderer } from './render.ts';
 import { runSelftest } from './selftest.ts';
@@ -282,6 +283,13 @@ $('r-channel').onclick = (e) => {
   const w = tg();
   if (w?.openTelegramLink) w.openTelegramLink(CHANNEL_URL); else open(CHANNEL_URL, '_blank');
 };
+// ---- browser version: one way out of the result, into Telegram --------------
+if (!tg()?.initData) {
+  const a = $<HTMLAnchorElement>('r-telegram');
+  a.href = webLink(location.search);
+  a.hidden = false;
+  $('r-channel').hidden = true;
+}
 // ---- sound --------------------------------------------------------------
 // Browsers only start audio after a tap: unlock on the first one, then music starts.
 function unlockSound() {
